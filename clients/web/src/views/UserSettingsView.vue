@@ -115,6 +115,13 @@ onMounted(load);
         </form>
         </div>
       </div>
+      <section class="mt-10 border-t border-outline pt-6 text-sm text-muted" :aria-label="$t('settings.aboutFerelix')">
+        <h2 class="mb-4 font-semibold text-white">{{ $t('settings.aboutFerelix') }}</h2>
+        <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="The Movie Database">
+          <img src="/tmdb.svg" alt="TMDB" width="120" height="18" class="mb-3 h-auto w-30" />
+        </a>
+        <p>{{ $t('settings.tmdbAttribution') }}</p>
+      </section>
     </main>
   </div>
 </template>

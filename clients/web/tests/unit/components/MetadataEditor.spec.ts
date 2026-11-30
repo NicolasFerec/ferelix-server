@@ -11,7 +11,6 @@ vi.mock("@/api/client", () => ({
         search: vi.fn(),
         identify: vi.fn(),
         refresh: vi.fn(),
-        restore: vi.fn(),
         uploadImage: vi.fn(),
     },
 }));
@@ -57,13 +56,16 @@ async function open() {
 it("submits only changed values with current revision and preserved locks", async () => {
     vi.mocked(metadata.update).mockResolvedValue({ ...item, title: "New" } as never);
     const view = await open();
+    const lock = view.get("#metadata-title").element.previousElementSibling;
+    expect(lock?.getAttribute("aria-pressed")).toBe("false");
     await view.get("#metadata-title").setValue("New");
+    expect(lock?.getAttribute("aria-pressed")).toBe("true");
     await view.get("form").trigger("submit");
     await flushPromises();
     expect(metadata.update).toHaveBeenCalledWith(1, {
         expected_revision: 7,
         changes: { title: "New" },
-        locked_fields: ["overview"],
+        locked_fields: ["overview", "title"],
         locked: false,
     });
     expect(view.emitted("saved")).toHaveLength(1);
@@ -113,13 +115,13 @@ it("keeps local refresh usable without remote providers and hides episode-only f
     const view = await open();
     expect(view.find("#metadata-season_number").exists()).toBe(false);
     expect(view.find("#metadata-episode_number").exists()).toBe(false);
-    const refresh = view.findAll("button").find((button) => button.text() === "metadata.refreshMissing");
+    const refresh = view.findAll("button").find((button) => button.text() === "metadata.refresh");
     expect(refresh).toBeDefined();
     if (!refresh) throw new Error("Missing refresh action");
     expect(refresh.attributes("disabled")).toBeUndefined();
     await refresh.trigger("click");
     await flushPromises();
-    expect(metadata.refresh).toHaveBeenCalledWith(1, 7, "missing");
+    expect(metadata.refresh).toHaveBeenCalledWith(1, 7, "unlocked");
 });
 it("uses the returned revision without a follow-up GET after synchronous edits", async () => {
     const view = await open();
@@ -147,7 +149,7 @@ it("offers an explicit reload when a queued update cannot refresh its revision",
     const view = await open();
     vi.mocked(metadata.refresh).mockResolvedValue({ id: 9, status: "pending" } as never);
     vi.mocked(metadata.get).mockRejectedValueOnce(new Error("GET unavailable"));
-    const refresh = view.findAll("button").find((button) => button.text() === "metadata.refreshMissing");
+    const refresh = view.findAll("button").find((button) => button.text() === "metadata.refresh");
     if (!refresh) throw new Error("Missing refresh");
     await refresh.trigger("click");
     await flushPromises();
@@ -171,4 +173,31 @@ it("requires association to place an unresolved episode instead of editing disco
     expect(view.find("#metadata-season_number").exists()).toBe(false);
     expect(view.find("#metadata-episode_number").exists()).toBe(false);
     expect(view.text()).toContain("metadata.associateEpisode");
+});
+
+it("unlocks a legacy globally locked field and then refreshes unlocked values", async () => {
+    vi.mocked(metadata.get).mockResolvedValue({ ...item, locked: true } as never);
+    const view = await open();
+    expect(view.find('input[type="checkbox"]').exists()).toBe(false);
+    const titleRow = view.get("#metadata-title").element.parentElement;
+    const lock = view.findAll("button").find(button => button.element.parentElement === titleRow);
+    if (!lock) throw new Error("Missing title lock");
+    expect(lock.attributes("aria-pressed")).toBe("true");
+    await lock.trigger("click");
+    expect(lock.attributes("aria-pressed")).toBe("false");
+    vi.mocked(metadata.update).mockImplementation(async (_, payload) =>
+        ({ ...item, locked: false, locked_fields: payload.locked_fields, revision: 8 }) as never
+    );
+    await view.get("form").trigger("submit");
+    await flushPromises();
+    expect(metadata.update).toHaveBeenCalledWith(1, expect.objectContaining({
+        changes: {},
+        locked: false,
+        locked_fields: expect.arrayContaining(["overview", "poster", "backdrop"]),
+    }));
+    expect(vi.mocked(metadata.update).mock.calls[0][1].locked_fields).not.toContain("title");
+    const refresh = view.findAll("button").find(button => button.text() === "metadata.refresh");
+    if (!refresh) throw new Error("Missing refresh action");
+    await refresh.trigger("click");
+    expect(metadata.refresh).toHaveBeenCalledWith(1, 8, "unlocked");
 });

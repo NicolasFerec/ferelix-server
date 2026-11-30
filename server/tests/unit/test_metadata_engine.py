@@ -854,3 +854,31 @@ async def test_stale_queue_entries_do_not_delay_the_current_job(db_session, monk
     await db_session.refresh(old)
     await db_session.refresh(current)
     assert old.status == "cancelled" and current.status == "done"
+
+
+@pytest.mark.parametrize("lock_order", [False, True])
+async def test_locked_series_nfo_preserves_fields_and_can_import_seasons(db_session, tmp_path, monkeypatch, lock_order):
+    item = await make_item(db_session, kind="series")
+    order = "<lockedfields>order</lockedfields>" if lock_order else ""
+    (tmp_path / "tvshow.nfo").write_text(f"<tvshow><title>Local title</title><lockdata>true</lockdata>{order}</tvshow>")
+    season = MetadataProposal("season", {"season_number": 1})
+    fetch = AsyncMock(
+        return_value=MetadataProposal(
+            "series",
+            {"title": "Provider title", "overview": "Provider overview"},
+            children=[season],
+            hierarchy_complete=True,
+            order_confirmed=True,
+        )
+    )
+    monkeypatch.setattr(enrichment, "_fetch_remote", fetch)
+    proposal = await enrichment._fetch(item, None, tmp_path, CachedHTTP())
+    assert proposal.locked and proposal.fields["title"] == "Local title"
+    assert "overview" not in proposal.fields
+    if lock_order:
+        fetch.assert_not_awaited()
+        assert not proposal.children
+    else:
+        fetch.assert_awaited_once()
+        assert proposal.children == [season]
+        assert proposal.hierarchy_complete and proposal.order_confirmed

@@ -26,7 +26,7 @@ vi.mock("@/components/CustomVideoPlayer.vue", () => ({
             "initialSubtitleStreamIndex",
         ],
         emits: ["ended", "activity", "close", "restore"],
-        template: '<div class="fake-player" />',
+        template: '<div class="fake-player"><slot name="overlay" /></div>',
     },
 }));
 let wrapper: VueWrapper | undefined;
@@ -162,7 +162,7 @@ it("opens the containing season from an unavailable next episode panel", async (
     const { view, router } = await open();
     view.getComponent(CustomVideoPlayer).vm.$emit("ended");
     await flushPromises();
-    const season = view.get('a[href="/items/10?season=20"]');
+    const season = view.get('.fake-player a[href="/items/10?season=20"]');
     await season.trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/items/10?season=20");

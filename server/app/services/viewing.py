@@ -410,6 +410,7 @@ async def bulk_targets(session: AsyncSession, item: MediaItem) -> list[int]:
     }
     if item.kind not in conditions:
         return [item.id]
+    today = utcnow().date()
     return list(
         await session.scalars(
             select(MediaItem.id)
@@ -417,6 +418,7 @@ async def bulk_targets(session: AsyncSession, item: MediaItem) -> list[int]:
                 conditions[item.kind],
                 MediaItem.kind.in_(["movie", "episode"]),
                 MediaItem.metadata_library_id == item.metadata_library_id,
+                or_(MediaItem.release_date.is_(None), MediaItem.release_date <= today),
             )
             .order_by(MediaItem.id)
         )

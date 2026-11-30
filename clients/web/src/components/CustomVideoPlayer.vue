@@ -325,5 +325,6 @@ function toggleInfoPanel() {
       :current-job-id="currentJobId"
       @toggle="toggleInfoPanel"
     />
+    <slot name="overlay" />
   </section>
 </template>

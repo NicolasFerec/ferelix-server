@@ -129,20 +129,23 @@ onUnmounted(() => { cancelContinuation(); window.removeEventListener("keydown", 
     <CustomVideoPlayer v-if="mediaFile" :key="`${mediaFile.id}/${item?.id}/${playerVersion}`" :restore-state="restoredState" :media-file="mediaFile"
       :item-id="item?.id" :initial-position-seconds="numberQueryValue(route.query.position)" :continuation-from-item-id="positiveQuery(route.query.continuationFrom)"
       :initial-video-stream-index="numberQueryValue(route.query.video)" :initial-audio-stream-index="numberQueryValue(route.query.audio)"
-      :initial-subtitle-stream-index="numberQueryValue(route.query.subtitle)" @close="handleClose" @ended="handleEnded" @activity="cancelContinuation" @restore="restorePlayer" />
+      :initial-subtitle-stream-index="numberQueryValue(route.query.subtitle)" @close="handleClose" @ended="handleEnded" @activity="cancelContinuation" @restore="restorePlayer">
+      <template #overlay>
+        <section v-if="continuation || continuationLoading || continuationError" :aria-label="$t('items.nextEpisode')" class="absolute inset-x-5 bottom-28 z-50 ml-auto max-w-md rounded-sm bg-surface/95 p-5 shadow-xl sm:right-8">
+          <p v-if="continuationLoading" role="status" class="text-sm text-muted">{{ $t('common.loading') }}</p>
+          <template v-else-if="readyNext">
+            <p class="text-xs uppercase tracking-widest text-muted">{{ $t('items.nextEpisode') }}</p><h2 class="mt-2 text-lg font-semibold">{{ readyNext.item?.title }}</h2>
+            <p v-if="countdown.active.value" role="status" class="mt-3 text-sm text-muted">{{ $t('items.nextCountdown', { seconds: countdown.remaining.value }) }}</p>
+            <div class="mt-5 flex flex-wrap gap-3"><button type="button" :disabled="navigating" class="button-primary" @click="playNext">{{ $t('items.playNext') }}</button><button type="button" class="button-secondary" @click="cancelContinuation">{{ $t('common.cancel') }}</button></div>
+          </template>
+          <template v-else><p v-if="continuationError" role="alert" class="text-sm text-red-200">{{ continuationError }}</p><p v-else-if="continuation" class="text-sm text-muted">{{ $t(`items.continuation.${continuation.status}`) }}<span v-if="continuation.item"> · {{ continuation.item.title }}</span></p><div class="mt-4 flex gap-3"><button v-if="continuationError" type="button" class="button-secondary" @click="handleEnded">{{ $t('common.retry') }}</button><button type="button" class="button-secondary" @click="cancelContinuation">{{ $t('items.dismissContinuation') }}</button></div></template>
+          <RouterLink v-if="seasonLocation" :to="seasonLocation" class="mt-5 inline-flex text-sm text-primary-300">{{ $t('items.openSeason') }} →</RouterLink>
+        </section>
+      </template>
+    </CustomVideoPlayer>
     <div v-else-if="loading" role="status" class="flex h-full items-center justify-center text-white"><p>{{ $t('player.loading') }}</p></div>
     <div v-else-if="error" role="alert" class="flex h-full flex-col items-center justify-center gap-5 p-6 text-white">
       <p>{{ error }}</p><div class="flex gap-3"><button type="button" class="button-primary" @click="reload++">{{ $t('player.retry') }}</button><button type="button" class="button-secondary" @click="handleClose">{{ $t('player.close') }}</button></div>
     </div>
-    <section v-if="continuation || continuationLoading || continuationError" :aria-label="$t('items.nextEpisode')" class="absolute inset-x-5 bottom-28 z-50 ml-auto max-w-md rounded-sm bg-surface/95 p-5 shadow-xl sm:right-8">
-      <p v-if="continuationLoading" role="status" class="text-sm text-muted">{{ $t('common.loading') }}</p>
-      <template v-else-if="readyNext">
-        <p class="text-xs uppercase tracking-widest text-muted">{{ $t('items.nextEpisode') }}</p><h2 class="mt-2 text-lg font-semibold">{{ readyNext.item?.title }}</h2>
-        <p v-if="countdown.active.value" role="status" class="mt-3 text-sm text-muted">{{ $t('items.nextCountdown', { seconds: countdown.remaining.value }) }}</p>
-        <div class="mt-5 flex flex-wrap gap-3"><button type="button" :disabled="navigating" class="button-primary" @click="playNext">{{ $t('items.playNext') }}</button><button type="button" class="button-secondary" @click="cancelContinuation">{{ $t('common.cancel') }}</button></div>
-      </template>
-      <template v-else><p v-if="continuationError" role="alert" class="text-sm text-red-200">{{ continuationError }}</p><p v-else-if="continuation" class="text-sm text-muted">{{ $t(`items.continuation.${continuation.status}`) }}<span v-if="continuation.item"> · {{ continuation.item.title }}</span></p><div class="mt-4 flex gap-3"><button v-if="continuationError" type="button" class="button-secondary" @click="handleEnded">{{ $t('common.retry') }}</button><button type="button" class="button-secondary" @click="cancelContinuation">{{ $t('items.dismissContinuation') }}</button></div></template>
-      <RouterLink v-if="seasonLocation" :to="seasonLocation" class="mt-5 inline-flex text-sm text-primary-300">{{ $t('items.openSeason') }} →</RouterLink>
-    </section>
   </div>
 </template>

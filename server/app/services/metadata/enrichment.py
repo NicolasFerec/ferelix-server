@@ -32,25 +32,35 @@ async def _fetch(
         )
     ):
         local = None
-    if local and local.locked:
+    if (
+        local
+        and local.locked
+        and (item.kind != "series" or "order" in (set(local.locked_fields) | set(item.locked_fields or [])))
+    ):
         return local
     ids = {**(item.provider_ids or {}), **(local.fields.get("provider_ids", {}) if local else {})}
     if pinned_identity:
         ids = {**ids, **(item.provider_ids or {})}
     try:
         remote = await _fetch_remote(item, library, ids, http, absolute_numbers or [])
-    except ProviderUnavailable:
-        if local:
+    except (ProviderUnavailable, IdentificationRequired) as error:
+        if local and (local.locked or isinstance(error, ProviderUnavailable)):
             return local
         raise
     if local:
         identifiers = {**remote.fields.get("provider_ids", {}), **local.fields.get("provider_ids", {})}
         identity_provenance = {**remote.provenance.get("provider_ids", {}), **local.provenance.get("provider_ids", {})}
-        remote.fields.update(local.fields)
-        remote.provenance.update(local.provenance)
+        if local.locked:
+            remote.fields = dict(local.fields)
+            remote.provenance = dict(local.provenance)
+            remote.artwork = dict(local.artwork)
+        else:
+            remote.fields.update(local.fields)
+            remote.provenance.update(local.provenance)
+            remote.artwork.update(local.artwork)
+        remote.locked = local.locked
         remote.fields["provider_ids"] = identifiers
         remote.provenance["provider_ids"] = identity_provenance
-        remote.artwork.update(local.artwork)
         remote.locked_fields = local.locked_fields
     _overlay_child_nfos(remote, child_files or {}, item.metadata_locale)
     return remote

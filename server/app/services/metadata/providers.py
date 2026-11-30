@@ -392,6 +392,8 @@ class AniDB:
                     )
                 )
             result.children = [season for season in (specials, regular) if season.children]
+            for season in result.children:
+                season.hierarchy_complete = True
             result.hierarchy_complete = True
             # Local SxxEyy numbering must be explicitly confirmed or mapped; an AniDB entry is not a TMDB series.
             result.order_confirmed = False

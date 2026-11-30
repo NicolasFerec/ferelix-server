@@ -253,6 +253,34 @@ async def test_multi_episode_file_requires_real_bounds_even_with_explicit_item(
     assert await db_session.get(UserItemState, (test_user.id, second.id)) is None
 
 
+async def test_new_episode_session_owns_the_shared_physical_file(
+    client, db_session, auth_headers, test_user, watched_movie
+):
+    first, file = watched_movie
+    first.kind = "episode"
+    second = MediaItem(kind="episode", title="E2", metadata_library_id=first.metadata_library_id)
+    db_session.add(second)
+    await db_session.flush()
+    db_session.add(MediaItemFile(item_id=second.id, media_file_id=file.id, start_seconds=50, end_seconds=100))
+    link = await db_session.get(MediaItemFile, (first.id, file.id))
+    link.start_seconds, link.end_seconds = 0, 50
+    await db_session.commit()
+    old = await start(client, auth_headers, first, file)
+    latest = await start(client, auth_headers, second, file)
+    for playback, position in [(latest, 70), (old, 49)]:
+        result = await client.post(
+            f"/api/v1/playback-sessions/{playback['id']}/heartbeat",
+            headers=auth_headers,
+            json={"position_seconds": position, "duration_seconds": 100},
+        )
+        assert result.status_code == 200
+    assert (await client.delete(f"/api/v1/playback-sessions/{old['id']}", headers=auth_headers)).status_code == 204
+    view = await db_session.scalar(select(MediaView).where(MediaView.media_file_id == file.id))
+    assert view.position_seconds == 70
+    state = await db_session.get(UserItemState, (test_user.id, first.id), populate_existing=True)
+    assert not state.watched
+
+
 @pytest.mark.parametrize("newer_intent", [False, True])
 async def test_session_can_adopt_metadata_discovered_during_playback_only_at_same_revision(
     client, db_session, auth_headers, test_user, watched_movie, newer_intent

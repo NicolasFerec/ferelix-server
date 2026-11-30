@@ -3,11 +3,12 @@
 import asyncio
 import hashlib
 import logging
+from collections import Counter
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 
 from app.database import async_session_maker
 from app.models.library import Library
@@ -291,27 +292,41 @@ async def export_metadata_nfo(item_id: int, session_factory: Any = async_session
         )
         for image in await session.scalars(select(Artwork).where(Artwork.item_id.in_([node.id for node in nodes]))):
             images.setdefault(image.item_id, {})[image.role] = str(artwork_path(image.path))
-        paths = dict(
-            (
-                await session.execute(
-                    select(MediaItemFile.item_id, MediaFile.file_path)
-                    .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
-                    .where(MediaItemFile.item_id.in_([node.id for node in nodes]))
-                )
-            ).all()
+        link_count = (
+            select(func.count())
+            .select_from(MediaItemFile)
+            .where(MediaItemFile.media_file_id == MediaFile.id)
+            .correlate(MediaFile)
+            .scalar_subquery()
         )
+        files = (
+            await session.execute(
+                select(MediaItemFile.item_id, MediaFile.file_path, link_count)
+                .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+                .where(MediaItemFile.item_id.in_([node.id for node in nodes]), MediaFile.deleted_at.is_(None))
+                .order_by(MediaItemFile.position, MediaFile.id)
+            )
+        ).all()
+        nodes_by_id = {node.id: node for node in nodes}
+        paths: dict[int, Path] = {}
+        for node_id, file_path, count in files:
+            paths.setdefault(node_id, Path(file_path))
+            if count == 1:
+                node = nodes_by_id[node_id]
+                if node.kind in {"movie", "episode"}:
+                    writes.append((node, Path(file_path).with_suffix(".nfo")))
         for node in nodes:
-            if node.kind in {"movie", "episode"} and node.id in paths:
-                writes.append((node, Path(paths[node.id]).with_suffix(".nfo")))
-            elif node.kind == "series" and (node.provider_data or {}).get("directory"):
+            if node.kind == "series" and (node.provider_data or {}).get("directory"):
                 writes.append((node, Path(node.provider_data["directory"]) / "tvshow.nfo"))
             elif node.kind == "season":
                 episode = next((child for child in nodes if child.parent_id == node.id and child.id in paths), None)
                 if episode:
-                    writes.append((node, Path(paths[episode.id]).parent / "season.nfo"))
-    for node, path in writes:
+                    writes.append((node, paths[episode.id].parent / "season.nfo"))
+    counts = Counter(path for _, path in writes)
+    unique_writes = [(node, path) for node, path in writes if counts[path] == 1]
+    for node, path in unique_writes:
         await asyncio.to_thread(export_nfo, node, path, images.get(node.id))
-    return len(writes)
+    return len(unique_writes)
 
 
 async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem, error: Exception) -> None:

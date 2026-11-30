@@ -107,8 +107,9 @@ async def record_playback_started(session: AsyncSession, playback: PlaybackSessi
         )
         .returning(MediaView.state_revision)
     )
+    assert file_revision is not None
+    playback.file_state_revision = file_revision
     if item_id is None:
-        assert file_revision is not None
         playback.state_revision = file_revision
 
 
@@ -135,6 +136,13 @@ async def _logical_progress(
 async def record_playback_progress(session: AsyncSession, playback: PlaybackSession) -> bool:
     """Persist progress only while the session's manual-state revision is current."""
     view = await get_or_create_media_view(session, playback.user_id, playback.media_file_id)
+    file_revision = playback.file_state_revision
+    if file_revision is None:
+        if playback.item_id is not None:
+            return False  # Sessions predating the migration cannot establish file ownership.
+        file_revision = playback.state_revision
+    if view.state_revision != file_revision:
+        return False
     if playback.item_id is None:
         links = list(
             await session.scalars(
@@ -164,39 +172,14 @@ async def record_playback_progress(session: AsyncSession, playback: PlaybackSess
     resume_position, resume_completed = position, completed
     moved = position != view.position_seconds
     now = utcnow()
-    guard = MediaView.state_revision == playback.state_revision
+    guard = MediaView.state_revision == file_revision
+    logical = None
+    item_completed = False
     if playback.item_id is not None:
         logical = await _logical_progress(session, playback, position, duration)
         item_completed = logical is not None and is_media_watched(*logical, threshold)
         if logical is not None:
             resume_position, resume_completed = logical[0], item_completed
-        values: dict[str, Any] = {
-            "watched": True if item_completed else UserItemState.watched,
-            "watched_at": func.coalesce(UserItemState.watched_at, now) if item_completed else UserItemState.watched_at,
-        }
-        if moved and logical is not None:
-            values["last_activity_at"] = now
-        claimed = await session.scalar(
-            update(UserItemState)
-            .where(
-                UserItemState.user_id == playback.user_id,
-                UserItemState.item_id == playback.item_id,
-                UserItemState.state_revision == playback.state_revision,
-            )
-            .values(**values)
-            .returning(UserItemState.item_id)
-        )
-        if claimed is None:
-            return False
-        guard = (
-            select(UserItemState.item_id)
-            .where(
-                UserItemState.user_id == playback.user_id,
-                UserItemState.item_id == playback.item_id,
-                UserItemState.state_revision == playback.state_revision,
-            )
-            .exists()
-        )
     values = {
         "position_seconds": position,
         "duration_seconds": duration,
@@ -206,12 +189,35 @@ async def record_playback_progress(session: AsyncSession, playback: PlaybackSess
     }
     if moved:
         values["last_viewed_at"] = now
-    return (
-        await session.scalar(
-            update(MediaView).where(MediaView.id == view.id, guard).values(**values).returning(MediaView.id)
+    write_file = update(MediaView).where(MediaView.id == view.id, guard).values(**values).returning(MediaView.id)
+    if playback.item_id is None:
+        return await session.scalar(write_file) is not None
+
+    logical_values: dict[str, Any] = {
+        "watched": True if item_completed else UserItemState.watched,
+        "watched_at": func.coalesce(UserItemState.watched_at, now) if item_completed else UserItemState.watched_at,
+    }
+    if moved and logical is not None:
+        logical_values["last_activity_at"] = now
+    # The item and file can have different owners. Roll back the logical
+    # update if a concurrent session takes ownership of this physical file.
+    async with session.begin_nested() as progress:
+        claimed = await session.scalar(
+            update(UserItemState)
+            .where(
+                UserItemState.user_id == playback.user_id,
+                UserItemState.item_id == playback.item_id,
+                UserItemState.state_revision == playback.state_revision,
+            )
+            .values(**logical_values)
+            .returning(UserItemState.item_id)
         )
-        is not None
-    )
+        if claimed is None:
+            return False
+        if await session.scalar(write_file) is not None:
+            return True
+        await progress.rollback()
+        return False
 
 
 async def _clear_item_resumes(
@@ -477,6 +483,7 @@ async def apply_file_progress_patch(
         media_file_id=media_file_id,
         item_id=item_id,
         state_revision=revisions[item_id] if item_id is not None else revision,
+        file_state_revision=revision,
         position_seconds=position_seconds,
         duration_seconds=duration_seconds,
     )

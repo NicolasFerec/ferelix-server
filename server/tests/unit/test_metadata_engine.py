@@ -659,6 +659,35 @@ async def test_nfo_exports_series_season_and_episode(db_session, test_library, t
     assert await engine.export_metadata_nfo(season.id, factory) == 2
     assert (folder / "season.nfo").is_file()
 
+    second = await make_item(
+        db_session,
+        kind="episode",
+        metadata_library_id=test_library.id,
+        parent_id=season.id,
+        series_id=root.id,
+        season_number=1,
+        episode_number=2,
+    )
+    db_session.add(MediaItemFile(item_id=second.id, media_file_id=file.id))
+    await db_session.commit()
+    sidecar = path.with_suffix(".nfo")
+    sidecar.write_text("Existing sidecar")
+    assert await engine.export_metadata_nfo(root.id, factory) == 2
+    assert await engine.export_metadata_nfo(episode.id, factory) == 0
+    assert sidecar.read_text() == "Existing sidecar"
+
+
+async def test_anidb_seasons_are_complete_before_order_is_confirmed(monkeypatch):
+    monkeypatch.setenv("FERELIX_ANIDB_CLIENT", "ferelix")
+    http = AsyncMock()
+    http.anidb.return_value = """<anime id="1"><type>TV Series</type>
+      <titles><title xml:lang="en" type="main">Show</title></titles>
+      <episodes><episode id="1"><epno type="1">1</epno></episode>
+      <episode id="2"><epno type="2">S1</epno></episode></episodes></anime>"""
+    proposal = await providers.AniDB(http).fetch("1", "series", "en-US")
+    assert len(proposal.children) == 2
+    assert all(season.hierarchy_complete and not season.order_confirmed for season in proposal.children)
+
 
 @pytest.mark.asyncio
 async def test_generated_nfo_does_not_freeze_automatic_metadata(db_session, tmp_path, monkeypatch):

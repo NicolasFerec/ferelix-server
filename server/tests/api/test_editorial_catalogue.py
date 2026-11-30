@@ -156,6 +156,21 @@ async def test_metadata_mutations_admin_only_and_conflicts(
     assert (await client.patch(path, json=payload, headers=admin_auth_headers)).status_code == 409
 
 
+async def test_web_tv_library_creates_episode_hierarchy(db_session, test_library):
+    test_library.library_type = "tv_show"
+    file = MediaFile(
+        file_path=test_library.path + "/Show/Show S01E02.mkv",
+        file_name="Show S01E02.mkv",
+        file_size=1,
+        file_extension=".mkv",
+    )
+    db_session.add(file)
+    await db_session.flush()
+    (episode,) = await attach_file(db_session, file, [test_library])
+    assert (episode.kind, episode.season_number, episode.episode_number) == ("episode", 1, 2)
+    assert (await db_session.get(MediaItem, episode.series_id)).kind == "series"
+
+
 async def test_unknown_anime_number_stays_unresolved(db_session, test_library):
     test_library.library_type = "show"
     test_library.metadata_profile = "anime"

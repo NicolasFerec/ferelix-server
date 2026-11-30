@@ -29,6 +29,7 @@ class PlaybackSession(Base):
     media_file_id: Mapped[int] = mapped_column(ForeignKey("mediafile.id", ondelete="CASCADE"), index=True)
     item_id: Mapped[int | None] = mapped_column(ForeignKey("media_item.id", ondelete="SET NULL"), index=True)
     state_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    file_state_revision: Mapped[int | None] = mapped_column(Integer)
     transcoding_job_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     playback_generation: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     media_token_hash: Mapped[str | None] = mapped_column(String, nullable=True)

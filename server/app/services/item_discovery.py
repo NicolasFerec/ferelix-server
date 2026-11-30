@@ -119,7 +119,8 @@ async def attach_file(session: AsyncSession, file: MediaFile, libraries: list[Li
         # of repeatedly starving the durable backlog with the same invalid file.
         match = None
     items: list[MediaItem] = []
-    if library.library_type == "show" and match:
+    is_tv_library = library.library_type in {"show", "tv_show"}
+    if is_tv_library and match:
         relative = path.relative_to(Path(library.path))
         series_name = relative.parts[0] if len(relative.parts) > 1 else path.stem[: match.start()]
         title, year, identifiers = parse_name(series_name)
@@ -146,7 +147,7 @@ async def attach_file(session: AsyncSession, file: MediaFile, libraries: list[Li
                 episode=number,
             )
             items.append(item)
-    elif library.library_type == "show":
+    elif is_tv_library:
         relative = path.relative_to(Path(library.path))
         title, year, identifiers = parse_name(relative.parts[0] if len(relative.parts) > 1 else library.name)
         series, new = await _local_item(session, library, "series", title, year=year, provider_ids=identifiers)

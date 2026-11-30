@@ -430,6 +430,33 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
     assert saga.hierarchy_complete and saga.order_confirmed
     assert all(movie.collection_id == saga.id for movie in movies)
 
+    # Files indexed before the first provider response already have their own
+    # entries. Identifying one later must retire the now-redundant placeholder.
+    sequel = await make_item(db_session)
+    file = MediaFile(file_path="/films/sequel.mkv", file_name="sequel.mkv", file_size=1, file_extension=".mkv")
+    db_session.add(file)
+    await db_session.flush()
+    db_session.add(MediaItemFile(item_id=sequel.id, media_file_id=file.id))
+    await enqueue_metadata(db_session, sequel)
+    await db_session.commit()
+    monkeypatch.setattr(
+        engine,
+        "_fetch",
+        AsyncMock(
+            return_value=MetadataProposal(
+                "movie",
+                {"title": "Sequel", "provider_ids": {"tmdb": "11"}},
+                collection=collection,
+            )
+        ),
+    )
+    assert await process_metadata_jobs(session_factory=factory) == 1
+    await db_session.refresh(sequel)
+    assert sequel.collection_id == saga.id
+    assert (await db_session.get(MediaItemFile, (sequel.id, file.id))) is not None
+    ids = set(await db_session.scalars(select(MediaItem.id).where(MediaItem.collection_id == saga.id)))
+    assert ids == {item.id, sequel.id}
+
 
 @pytest.mark.asyncio
 async def test_absolute_placeholder_preserves_identity_and_file_link(db_session, monkeypatch):

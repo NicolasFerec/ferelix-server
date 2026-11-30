@@ -4,7 +4,7 @@ import hashlib
 import json
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.metadata import Artwork, MediaItem, MediaItemFile, UserItemState
@@ -223,11 +223,41 @@ async def _save_collection(session: AsyncSession, owner: MediaItem, proposal: Me
     await _save_artwork(session, collection, proposal.prepared_artwork, mode)
     if "order" in (collection.locked_fields or []):
         return
+    linked_ids = set(
+        await session.scalars(
+            select(MediaItemFile.item_id).where(MediaItemFile.item_id.in_([row.id for row in existing]))
+        )
+    )
     for child in proposal.children:
         movie_id = child.fields["provider_ids"]["tmdb"]
-        movie = next(
-            (row for row in existing if row.kind == "movie" and (row.provider_ids or {}).get("tmdb") == movie_id), None
-        )
+        matches = [row for row in existing if row.kind == "movie" and (row.provider_ids or {}).get("tmdb") == movie_id]
+        movie = min(matches, key=lambda row: (row.id not in linked_ids, row.id), default=None)
+        if (
+            movie is not None
+            and movie.id in linked_ids
+            and (
+                movie.collection_id == collection.id
+                or (not movie.locked and "order" not in (movie.locked_fields or []))
+            )
+        ):
+            for placeholder in matches:
+                if (
+                    placeholder.id == movie.id
+                    or placeholder.id in linked_ids
+                    or placeholder.first_available_at is not None
+                    or placeholder.locked
+                    or placeholder.locked_fields
+                    or placeholder.collection_id != collection.id
+                ):
+                    continue
+                await session.execute(
+                    delete(MediaItem).where(
+                        MediaItem.id == placeholder.id,
+                        MediaItem.revision == placeholder.revision,
+                        ~select(MediaItemFile.item_id).where(MediaItemFile.item_id == placeholder.id).exists(),
+                        ~select(UserItemState.item_id).where(UserItemState.item_id == placeholder.id).exists(),
+                    )
+                )
         if movie is None:
             movie = MediaItem(
                 kind="movie",

@@ -398,7 +398,7 @@ async def test_imdb_resolution_rejects_conflicting_detail_identity(db_session, m
 
 
 @pytest.mark.asyncio
-async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(db_session, monkeypatch):
+async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(db_session, monkeypatch, test_user):
     item = await make_item(db_session, provider_ids={"tmdb": "10"})
     await enqueue_metadata(db_session, item)
     await db_session.commit()
@@ -432,6 +432,12 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
 
     # Files indexed before the first provider response already have their own
     # entries. Identifying one later must retire the now-redundant placeholder.
+    placeholder = next(movie for movie in movies if movie.id != item.id)
+    placeholder_id = placeholder.id
+    placeholder.title = "Manually edited sequel"
+    placeholder.locked_fields = ["title"]
+    db_session.add(UserItemState(user_id=test_user.id, item_id=placeholder_id, watched=True))
+    await db_session.commit()
     sequel = await make_item(db_session)
     file = MediaFile(file_path="/films/sequel.mkv", file_name="sequel.mkv", file_size=1, file_extension=".mkv")
     db_session.add(file)
@@ -452,6 +458,11 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
     )
     assert await process_metadata_jobs(session_factory=factory) == 1
     await db_session.refresh(sequel)
+    assert sequel.title == "Manually edited sequel"
+    assert "title" in sequel.locked_fields
+    state = await db_session.get(UserItemState, (test_user.id, sequel.id))
+    assert state and state.watched
+    assert await db_session.scalar(select(MediaItem.id).where(MediaItem.id == placeholder_id)) is None
     assert sequel.collection_id == saga.id
     assert (await db_session.get(MediaItemFile, (sequel.id, file.id))) is not None
     ids = set(await db_session.scalars(select(MediaItem.id).where(MediaItem.collection_id == saga.id)))

@@ -2,12 +2,14 @@
 
 import hashlib
 import json
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.metadata import Artwork, MediaItem, MediaItemFile, UserItemState
+from app.models.playback_session import PlaybackSession
 
 from .types import EDITABLE_FIELDS, IdentificationRequired, MetadataConflict, MetadataProposal
 
@@ -232,32 +234,10 @@ async def _save_collection(session: AsyncSession, owner: MediaItem, proposal: Me
         movie_id = child.fields["provider_ids"]["tmdb"]
         matches = [row for row in existing if row.kind == "movie" and (row.provider_ids or {}).get("tmdb") == movie_id]
         movie = min(matches, key=lambda row: (row.id not in linked_ids, row.id), default=None)
-        if (
-            movie is not None
-            and movie.id in linked_ids
-            and (
-                movie.collection_id == collection.id
-                or (not movie.locked and "order" not in (movie.locked_fields or []))
-            )
-        ):
-            for placeholder in matches:
-                if (
-                    placeholder.id == movie.id
-                    or placeholder.id in linked_ids
-                    or placeholder.first_available_at is not None
-                    or placeholder.locked
-                    or placeholder.locked_fields
-                    or placeholder.collection_id != collection.id
-                ):
-                    continue
-                await session.execute(
-                    delete(MediaItem).where(
-                        MediaItem.id == placeholder.id,
-                        MediaItem.revision == placeholder.revision,
-                        ~select(MediaItemFile.item_id).where(MediaItemFile.item_id == placeholder.id).exists(),
-                        ~select(UserItemState.item_id).where(UserItemState.item_id == placeholder.id).exists(),
-                    )
-                )
+        if movie is not None:
+            for duplicate in matches:
+                if duplicate.id != movie.id and duplicate.collection_id in (None, collection.id):
+                    await _merge_collection_movie(session, movie, duplicate)
         if movie is None:
             movie = MediaItem(
                 kind="movie",
@@ -268,7 +248,91 @@ async def _save_collection(session: AsyncSession, owner: MediaItem, proposal: Me
             session.add(movie)
             await session.flush()
             existing.append(movie)
-        if not movie.locked and "order" not in (movie.locked_fields or []):
+        if "order" not in (movie.locked_fields or []) or any(row.collection_id == collection.id for row in matches):
             movie.collection_id = collection.id
         await _save_proposal(session, movie, child, movie.generation, movie.revision, "missing")
         await _save_artwork(session, movie, child.prepared_artwork, "missing")
+
+
+async def _merge_collection_movie(session: AsyncSession, movie: MediaItem, duplicate: MediaItem) -> None:
+    """Consolidate two entries with the same provider identity into one movie."""
+    for entry in sorted((movie, duplicate), key=lambda row: row.id):
+        claimed = await session.scalar(
+            update(MediaItem)
+            .where(MediaItem.id == entry.id, MediaItem.revision == entry.revision)
+            .values(revision=MediaItem.revision + 1, generation=MediaItem.generation + 1)
+            .returning(MediaItem.id)
+        )
+        if claimed is None:
+            raise MetadataConflict("Movie identity changed during collection reconciliation")
+
+    ids = (movie.id, duplicate.id)
+    locks = set(movie.locked_fields)
+    other_locks = set(duplicate.locked_fields)
+    other_fields = EDITABLE_FIELDS if duplicate.locked and not movie.locked else EDITABLE_FIELDS & other_locks
+    provenance = dict(movie.provenance)
+    for field in other_fields - locks:
+        if movie.locked:
+            continue
+        setattr(movie, field, getattr(duplicate, field))
+        if field in duplicate.provenance:
+            provenance[field] = duplicate.provenance[field]
+    movie.provenance = provenance
+    movie.locked_fields = sorted(locks | other_locks)
+    movie.locked = movie.locked or duplicate.locked
+    movie.content_hash = content_hash({field: getattr(movie, field) for field in EDITABLE_FIELDS})
+    available = [stamp for stamp in (movie.first_available_at, duplicate.first_available_at) if stamp is not None]
+    movie.first_available_at = min(available, default=None)
+    movie.collection_id = movie.collection_id or duplicate.collection_id
+
+    links = list(await session.scalars(select(MediaItemFile).where(MediaItemFile.item_id.in_(ids))))
+    own_files = {link.media_file_id for link in links if link.item_id == movie.id}
+    for link in links:
+        if link.item_id == duplicate.id and link.media_file_id not in own_files:
+            link.item_id = movie.id
+
+    artwork = list(await session.scalars(select(Artwork).where(Artwork.item_id.in_(ids))))
+    own_artwork = {art.role: art for art in artwork if art.item_id == movie.id}
+    for art in artwork:
+        if art.item_id != duplicate.id:
+            continue
+        current = own_artwork.get(art.role)
+        if current is None:
+            art.item_id = movie.id
+        elif art.role not in locks and (art.role in other_locks or art.source == "manual"):
+            current.path, current.sha256, current.language, current.source = (
+                art.path,
+                art.sha256,
+                art.language,
+                art.source,
+            )
+
+    await _merge_movie_watch_state(session, movie.id, duplicate.id)
+    await session.execute(
+        update(PlaybackSession)
+        .where(PlaybackSession.item_id == duplicate.id)
+        .values(item_id=movie.id, file_state_revision=None)
+    )
+    await session.flush()
+    await session.delete(duplicate)
+    await session.flush()
+
+
+async def _merge_movie_watch_state(session: AsyncSession, movie_id: int, duplicate_id: int) -> None:
+    ids = (movie_id, duplicate_id)
+    states = list(await session.scalars(select(UserItemState).where(UserItemState.item_id.in_(ids)).with_for_update()))
+    own_states = {state.user_id: state for state in states if state.item_id == movie_id}
+    for state in states:
+        if state.item_id != duplicate_id:
+            continue
+        current = own_states.get(state.user_id)
+        if current is None:
+            state.item_id = movie_id
+            state.state_revision += 1
+        else:
+            if (state.last_activity_at or state.watched_at or datetime.min) > (
+                current.last_activity_at or current.watched_at or datetime.min
+            ):
+                current.watched, current.watched_at = state.watched, state.watched_at
+                current.last_activity_at = state.last_activity_at
+            current.state_revision = max(current.state_revision, state.state_revision) + 1

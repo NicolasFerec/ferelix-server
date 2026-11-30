@@ -121,11 +121,6 @@ onMounted(() => {
 
 <template>
   <ModalDialog :label="$t('libraries.browseDirectory')" @close="$emit('close')">
-    <div class="surface-panel p-5 sm:p-6 w-full max-w-2xl max-h-[80vh] flex flex-col">
-      <h3 class="text-xl font-semibold text-white mb-4">
-        {{ $t('libraries.browseDirectory') }}
-      </h3>
-
       <!-- Navigation Controls -->
       <div class="mb-4 flex items-center space-x-2">
         <button type="button"
@@ -183,7 +178,7 @@ onMounted(() => {
       </div>
 
       <!-- Directory Contents -->
-      <div class="flex-1 overflow-y-auto border border-outline rounded-md bg-background">
+      <div class="border border-outline rounded-md bg-background">
         <div v-if="loading" class="p-8 text-center text-gray-400">
           {{ $t('common.loading') }}...
         </div>
@@ -233,12 +228,11 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Actions -->
-      <div class="mt-6 flex justify-end space-x-3">
+    <template #footer>
         <button
           type="button"
           @click="$emit('close')"
-          class="px-4 py-2 text-sm font-medium text-gray-300 bg-surface-raised hover:bg-gray-600 rounded-md transition-colors"
+          class="button-secondary"
         >
           {{ $t('common.cancel') }}
         </button>
@@ -246,11 +240,10 @@ onMounted(() => {
           type="button"
           @click="selectCurrentPath"
           :disabled="loading"
-          class="px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-md transition-colors disabled:opacity-50"
+          class="button-primary"
         >
           {{ $t('common.select') }}
         </button>
-      </div>
-    </div>
+    </template>
   </ModalDialog>
 </template>

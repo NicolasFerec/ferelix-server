@@ -32,12 +32,18 @@ it("returns keyboard focus to its trigger when the modal is removed", async () =
     trigger.focus();
     const wrapper = mount(ModalDialog, {
         props: { label: "Add library" },
-        slots: { default: '<input aria-label="Name">' },
+        slots: { default: '<input aria-label="Name">', footer: '<button type="button">Save</button>' },
         attachTo: document.body,
     });
     expect(show).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(wrapper.get("input").element);
+    expect(wrapper.get("header h2").text()).toBe("Add library");
+    expect(wrapper.get("footer button").text()).toBe("Save");
+    await wrapper.setProps({ busy: true });
     await wrapper.get("dialog").trigger("keydown", { key: "Escape" });
+    expect(wrapper.emitted("close")).toBeUndefined();
+    await wrapper.setProps({ busy: false });
+    await wrapper.get("header button").trigger("click");
     expect(wrapper.emitted("close")).toHaveLength(1);
     wrapper.unmount();
     expect(close).toHaveBeenCalledOnce();

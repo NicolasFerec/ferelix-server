@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { type MetadataItem, type MetadataJob, metadata } from "@/api/client";
 import EpisodeAssociationForm from "@/components/EpisodeAssociationForm.vue";
 import MetadataLockButton from "@/components/MetadataLockButton.vue";
 import ModalDialog from "@/components/ModalDialog.vue";
 
+const modalFormId = useId();
 const props=defineProps<{itemId:number}>();
 const emit=defineEmits<{close:[];saved:[];associated:[itemId:number]}>();
 const {t,te}=useI18n();
@@ -133,18 +134,14 @@ onUnmounted(()=>{lifetime.abort();searchRequest?.abort();});
 </script>
 
 <template>
-  <ModalDialog :label="$t('metadata.edit')" @close="!pending && emit('close')">
-    <section class="surface-panel max-h-[88dvh] w-full max-w-4xl overflow-y-auto p-5 sm:p-8">
-      <header class="mb-6 flex items-start justify-between gap-5"><div><h2 class="text-xl font-semibold">{{ $t('metadata.edit') }}</h2><p v-if="value" class="mt-2 text-xs text-muted">{{ $t('metadata.status') }} : {{ te(`metadata.itemStatus.${value.metadata_status}`) ? $t(`metadata.itemStatus.${value.metadata_status}`) : value.metadata_status }} · {{ value.metadata_locale }}</p></div><div class="flex flex-wrap justify-end gap-2">
-        <button v-if="value" type="button" :disabled="pending || loading || reloadRequired || dirty" class="button-secondary" @click="refresh">{{ $t('metadata.refresh') }}</button>
-        <button type="button" :disabled="pending" class="button-secondary" @click="emit('close')">{{ $t('common.close') }}</button>
-      </div></header>
+  <ModalDialog :label="value ? $t('metadata.editTitle', { title: value.title }) : $t('metadata.edit')" width="lg" :busy="pending" @close="emit('close')">
+      <p v-if="value" class="mb-4 text-xs text-muted">{{ $t('metadata.status') }} · {{ te(`metadata.itemStatus.${value.metadata_status}`) ? $t(`metadata.itemStatus.${value.metadata_status}`) : value.metadata_status }} · {{ value.metadata_locale }}</p>
       <div v-if="error" role="alert" class="form-error mb-5"><p>{{ error }}</p><button v-if="reloadRequired" type="button" :disabled="pending || loading" class="mt-3 underline" @click="load">{{ $t('metadata.reload') }}</button></div><p v-if="notice" role="status" class="mb-5 text-sm text-emerald-300">{{ notice }}</p>
       <p v-if="loading" role="status">{{ $t('common.loading') }}</p>
       <button v-else-if="!value" type="button" class="button-secondary" @click="load">{{ $t('common.retry') }}</button>
       <template v-else>
         <fieldset v-if="value.can_associate_episode" :disabled="pending || reloadRequired || !!dirty" class="mb-8 border-b border-outline pb-7"><EpisodeAssociationForm v-if="value.can_associate_episode" :key="value.revision" :item="value" @conflict="reloadRequired=true;error=t('metadata.conflict')" @busy="pending=$event" @associated="emit('associated',$event)" /></fieldset>
-        <form @submit.prevent="save">
+        <form :id="modalFormId" @submit.prevent="save">
           <fieldset :disabled="pending || reloadRequired" class="space-y-5">
             <p class="text-sm leading-5 text-muted">{{ $t('metadata.lockHelp') }}</p>
             <div class="grid gap-5 sm:grid-cols-2">
@@ -186,7 +183,6 @@ onUnmounted(()=>{lifetime.abort();searchRequest?.abort();});
                 </div>
               </div>
             </section>
-            <button type="submit" :disabled="pending || reloadRequired || !dirty" class="button-primary">{{ $t('common.save') }}</button>
           </fieldset>
         </form>
         <p v-if="dirty" class="my-6 text-xs text-muted">{{ $t('metadata.saveBeforeActions') }}</p>
@@ -198,6 +194,10 @@ onUnmounted(()=>{lifetime.abort();searchRequest?.abort();});
           </div>
         </fieldset>
       </template>
-    </section>
+    <template #footer>
+      <button v-if="value" type="button" :disabled="pending || loading || reloadRequired || dirty" class="button-secondary mr-auto" @click="refresh">{{ $t('metadata.refresh') }}</button>
+      <button type="button" :disabled="pending" class="button-secondary" @click="emit('close')">{{ $t('common.cancel') }}</button>
+      <button v-if="value" type="submit" :form="modalFormId" :disabled="pending || loading || reloadRequired || !dirty" class="button-primary">{{ $t('common.save') }}</button>
+    </template>
   </ModalDialog>
 </template>

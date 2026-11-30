@@ -46,7 +46,7 @@ async function open() {
     const view = mount(MetadataEditor, {
         props: { itemId: 1 },
         global: {
-            stubs: { ModalDialog: { template: "<div><slot/></div>" }, RouterLink: { template: "<a><slot/></a>" } },
+            stubs: { ModalDialog: { template: "<div><slot/><slot name='footer'/></div>" }, RouterLink: { template: "<a><slot/></a>" } },
         },
     });
     wrapper = view;

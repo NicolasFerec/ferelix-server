@@ -160,7 +160,9 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                   <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ $t(playable.resume_active ? 'mediaDetail.resume' : item.kind==='series' || item.kind==='season' ? 'items.continue' : 'mediaDetail.play') }}</RouterLink>
                   <WatchlistButton v-if="item.playable_file_id" :media-id="item.playable_file_id" :in-watchlist="item.in_watchlist" @updated="item.in_watchlist=$event" />
                   <WatchStateMenu direct :item-id="item.id" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="revision++" />
-                  <button v-if="isAdmin" type="button" class="button-secondary" @click="editing=true">{{ $t('metadata.edit') }}</button>
+                  <button v-if="isAdmin" type="button" class="button-icon" :aria-label="$t('metadata.edit')" :title="$t('metadata.edit')" @click="editing=true">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" /></svg>
+                  </button>
                 </div>
                 <details v-if="playableFileId" class="max-w-2xl" @toggle="tracksRequested ||= ($event.currentTarget as HTMLDetailsElement).open">
                   <summary class="w-fit cursor-pointer rounded-sm py-2 text-sm text-muted hover:text-white">{{ $t('items.playbackOptions') }}</summary>

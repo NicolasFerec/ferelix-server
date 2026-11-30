@@ -624,6 +624,7 @@
         "openSeason": "Open season"
     },
     "metadata": {
+        "editTitle": "Edit {title}",
         "edit": "Edit metadata",
         "status": "Status",
         "lockField": "Lock {field}",

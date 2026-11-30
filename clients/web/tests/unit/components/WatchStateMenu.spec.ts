@@ -10,7 +10,7 @@ afterEach(() => wrapper?.unmount());
 function open(kind: "episode" | "series" = "episode") {
     const view = mount(WatchStateMenu, {
         props: { itemId: 7, kind, watched: false, stateRevision: 3 },
-        global: { stubs: { Teleport: true, ModalDialog: { template: '<div role="dialog"><slot /></div>' } } },
+        global: { stubs: { Teleport: true, ModalDialog: { template: '<div role="dialog"><slot /><slot name="footer" /></div>' } } },
     });
     wrapper = view;
     return view;
@@ -81,9 +81,9 @@ it("marks an item directly from its detail action and offers the reverse action"
     const view = open();
     await view.setProps({ direct: true });
     expect(view.find(".watch-state-trigger").exists()).toBe(false);
-    expect(view.get("button").text()).toBe("items.markWatched");
+    expect(view.get("button").attributes("aria-label")).toBe("items.markWatched");
     await view.get("button").trigger("click");
     await flushPromises();
     expect(items.setWatched).toHaveBeenCalledExactlyOnceWith(7, true, 3);
-    expect(view.get("button").text()).toBe("items.markUnwatched");
+    expect(view.get("button").attributes("aria-label")).toBe("items.markUnwatched");
 });

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-    --ui-radius: 0.25rem;
+    --ui-radius: 0.375rem;
 }
 
 /* Existing corner utilities share the same radius as catalogue posters. */
@@ -74,6 +74,10 @@
 @layer base {
     body {
         @apply bg-gray-900 text-white;
+    }
+
+    body:has(.modal-dialog[open]) {
+        overflow: hidden;
     }
 
     button:not(:disabled),
@@ -156,6 +160,9 @@
     }
     .button-secondary {
         @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-outline bg-surface px-5 py-3 text-sm font-medium text-gray-200 transition-colors hover:border-gray-500 hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+    .button-icon {
+        @apply inline-flex size-11 items-center justify-center rounded-sm border border-outline bg-surface text-gray-200 transition-colors hover:bg-gray-800 hover:text-white focus-visible:outline-2 focus-visible:outline-primary-400 disabled:cursor-not-allowed disabled:opacity-50;
     }
     .form-error {
         @apply rounded-xl border border-red-400/25 bg-red-500/10 p-4 text-sm leading-6 text-red-200;

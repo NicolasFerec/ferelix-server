@@ -13,6 +13,7 @@ const menuOpen=ref(false);
 const menuId=useId();
 const menuPosition=ref({left:"0px",top:"0px"});
 const currentWatched=ref(props.watched);
+const watchLabel = computed(() => t(currentWatched.value ? "items.markUnwatched" : "items.markWatched"));
 const revision=ref(props.stateRevision);
 const pending=ref(false);
 const error=ref("");
@@ -74,8 +75,8 @@ async function confirmBulk() {
 
 <template>
   <div class="relative">
-    <button v-if="direct" type="button" class="button-secondary" :disabled="pending" :aria-busy="pending" @click="setWatched(!currentWatched)">
-      {{ $t(currentWatched ? 'items.markUnwatched' : 'items.markWatched') }}
+    <button v-if="direct" ref="trigger" type="button" class="button-icon" :class="{ 'text-primary-300 border-primary-400/40': currentWatched }" :title="watchLabel" :aria-label="watchLabel" :disabled="pending" :aria-busy="pending" @click="setWatched(!currentWatched)">
+      <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8 12 2.5 2.5 5.5-5.5" /></svg>
     </button>
     <button v-else ref="trigger" type="button" class="watch-state-trigger flex size-9 items-center justify-center rounded-sm bg-black/65 text-white" :aria-label="$t('items.watchActions')" :aria-controls="menuId" :aria-expanded="menuOpen" :aria-busy="pending" :title="$t(currentWatched ? 'items.markUnwatched' : 'items.markWatched')" @click="toggleMenu" @keydown="handleKey"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
     <Teleport to="body">
@@ -85,18 +86,17 @@ async function confirmBulk() {
     </Teleport>
     <p v-if="direct && error && !dialog" role="alert" class="mt-2 text-sm text-red-200">{{ error }}</p>
     <Teleport to="body"><div v-if="!direct && error && !dialog" role="alert" :style="menuPosition" class="fixed z-[70] w-60 rounded-sm bg-surface p-3 text-xs leading-relaxed text-red-200"><p>{{ error }}</p><button type="button" class="mt-3 underline" @click="error=''">{{ $t('common.close') }}</button></div></Teleport>
-    <ModalDialog v-if="dialog" :label="$t('items.bulkTitle')" @close="!pending && (dialog=false)">
-      <section class="surface-panel w-full max-w-md space-y-5 p-6">
-        <h2 class="text-xl font-semibold">{{ $t('items.bulkTitle') }}</h2>
+    <ModalDialog v-if="dialog" :label="$t('items.bulkTitle')" width="sm" :busy="pending" @close="dialog=false">
+      <div class="space-y-4">
         <p v-if="pending" role="status" class="text-sm text-muted">{{ $t('common.loading') }}</p>
         <p v-if="preview" class="text-sm leading-6">{{ $t(targetWatched ? 'items.bulkWatched' : 'items.bulkUnwatched',{count:preview.count}) }}</p>
         <p v-if="error" role="alert" class="form-error">{{ error }}</p>
-        <div class="flex flex-wrap justify-end gap-3">
+      </div>
+      <template #footer>
           <button type="button" :disabled="pending" class="button-secondary" @click="dialog=false">{{ $t('common.cancel') }}</button>
           <button v-if="!preview && !pending" type="button" class="button-secondary" @click="previewBulk(targetWatched)">{{ $t('common.retry') }}</button>
           <button v-if="preview" type="button" :disabled="pending || preview.count===0" class="button-primary" @click="confirmBulk">{{ $t('items.confirm') }}</button>
-        </div>
-      </section>
+      </template>
     </ModalDialog>
   </div>
 </template>

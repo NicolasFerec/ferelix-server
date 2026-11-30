@@ -17,7 +17,7 @@ from app.models.media_file import MediaFile
 from app.models.metadata import Artwork, MediaItem, MediaItemFile, MetadataJob
 
 from .enrichment import _fetch
-from .files import artwork_path, export_nfo, metadata_directory, store_artwork
+from .files import artwork_path, export_managed_nfo, metadata_directory, store_artwork
 from .http import CachedHTTP, download, utcnow
 from .merge import _save_artwork, _save_children, _save_collection, _save_proposal
 from .providers import TMDB, AniDB
@@ -70,6 +70,7 @@ async def _one_artwork(source: str, path: Path | None, http: CachedHTTP | None) 
 async def _prepare_artwork(
     proposal: MetadataProposal, path: Path | None, http: CachedHTTP | None = None
 ) -> dict[str, tuple[str, str, str]]:
+    path = proposal.artwork_base or path
     results = {}
     for role, source in proposal.artwork.items():
         try:
@@ -193,7 +194,7 @@ async def process_metadata_jobs(
                     completed += 1
                     continue
                 async with asyncio.timeout(120):
-                    proposal = await _fetch_claimed(claimed, http or CachedHTTP(session_factory))
+                    proposal = await _fetch_claimed(claimed, http or CachedHTTP(session_factory), session_factory)
                     proposal.artwork = {
                         role: source
                         for role, source in proposal.artwork.items()
@@ -227,7 +228,45 @@ async def process_metadata_jobs(
     return completed
 
 
-async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP) -> MetadataProposal:
+async def _fetch_collection_members(
+    collection: MetadataProposal, item: MediaItem, library: Library | None, http: CachedHTTP, session_factory: Any
+) -> list[MetadataProposal]:
+    identifiers = [child.fields["provider_ids"]["tmdb"] for child in collection.children]
+    if not identifiers:
+        return []
+    local_movies: dict[str, tuple[MediaItem, Path]] = {}
+    async with session_factory() as session:
+        rows = await session.execute(
+            select(MediaItem, MediaFile.file_path)
+            .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
+            .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+            .where(
+                MediaItem.kind == "movie",
+                MediaItem.metadata_library_id == item.metadata_library_id,
+                MediaItem.provider_ids["tmdb"].as_string().in_(identifiers),
+                MediaFile.deleted_at.is_(None),
+            )
+            .order_by(MediaItem.id, MediaItemFile.position, MediaFile.id)
+        )
+        for movie, file_path in rows:
+            local_movies.setdefault(movie.provider_ids["tmdb"], (movie, Path(file_path)))
+    provider = TMDB(http)
+    members = []
+    for identifier in identifiers:
+        if identifier in local_movies:
+            movie, path = local_movies[identifier]
+            member = await _fetch(movie, library, path, http, include_collection=False)
+            member.artwork_base = path
+            provider_ids = member.fields.setdefault("provider_ids", {})
+            if provider_ids.setdefault("tmdb", identifier) != identifier:
+                raise IdentificationRequired("Local NFO identity conflicts with the collection member")
+        else:
+            member = await provider.fetch(identifier, "movie", item.metadata_locale, include_collection=False)
+        members.append(member)
+    return members
+
+
+async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP, session_factory: Any) -> MetadataProposal:
     item, source = claimed.item, claimed.source
     if item.locked and (
         item.kind not in {"series", "season", "collection"}
@@ -256,13 +295,7 @@ async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP) -> Metadata
         ):
             raise IdentificationRequired("The provider identity conflicts with the selected item")
     if claimed.recursive is True and item.kind == "collection" and "order" not in (item.locked_fields or []):
-        provider = TMDB(http)
-        proposal.children = [
-            await provider.fetch(
-                child.fields["provider_ids"]["tmdb"], "movie", item.metadata_locale, include_collection=False
-            )
-            for child in proposal.children
-        ]
+        proposal.children = await _fetch_collection_members(proposal, item, claimed.library, http, session_factory)
     if claimed.recursive is False:
         proposal.children = []
         proposal.collection = None
@@ -403,10 +436,11 @@ async def export_metadata_nfo(
                     writes.append((node, paths[episode.id].parent / "season.nfo"))
     counts = Counter(path for _, path in writes)
     unique_writes = [(node, path) for node, path in writes if counts[path] == 1]
+    written = 0
     for node, path in unique_writes:
         if recursive or node.id == item_id:
-            await asyncio.to_thread(export_nfo, node, path, images.get(node.id))
-    return sum(recursive or node.id == item_id for node, _ in unique_writes)
+            written += await asyncio.to_thread(export_managed_nfo, node, path, images.get(node.id))
+    return written
 
 
 async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem, error: Exception) -> None:

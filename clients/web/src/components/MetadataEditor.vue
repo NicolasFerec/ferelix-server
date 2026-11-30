@@ -30,10 +30,19 @@ let searchRequest:AbortController|undefined;
 const textFields=["title","original_title","sort_title","tagline","overview","original_language","release_date","season_number","episode_number"] as const;
 const structuredFields=["aliases","genres","keywords","credits","studios","countries","provider_ids"] as const;
 const allFields=[...textFields,...structuredFields];
-const visibleTextFields=computed(()=>textFields.filter(field=>{
-  if((field==="season_number" || field==="episode_number") && value.value?.can_associate_episode)return false;
-  return field === "season_number" ? ["season","episode"].includes(value.value?.kind || "") : field === "episode_number" ? value.value?.kind === "episode" : true;
-}));
+function isTextFieldVisible(field: string, item: MetadataItem): boolean {
+  if (field === "season_number") return !item.can_associate_episode && ["season", "episode"].includes(item.kind);
+  if (field === "episode_number") return !item.can_associate_episode && item.kind === "episode";
+  return true;
+}
+const visibleTextFields = computed(() => {
+  const item = value.value;
+  return item ? textFields.filter(field => isTextFieldVisible(field, item)) : [];
+});
+const hiddenNumberingLocks = computed(() => {
+  const item = value.value;
+  return item?.locked_fields.filter(field => !isTextFieldVisible(field, item)) ?? [];
+});
 const canIdentify=computed(()=>value.value?.kind === "movie" || value.value?.kind === "series");
 const hasProvider=computed(()=>providerStatus.value?.tmdb_configured || providerStatus.value?.anidb_configured);
 function snapshot(item:MetadataItem){
@@ -43,7 +52,7 @@ const baseline = computed(() => value.value ? snapshot(value.value) : {});
 const editedFields = computed(() => new Set(allFields.filter(field => draft.value[field] !== baseline.value[field])));
 function savedLocks(item: MetadataItem): string[] {
   return item.locked
-    ? [...new Set([...item.locked_fields, ...allFields, "poster", "backdrop"])]
+    ? [...new Set([...item.locked_fields, ...allFields.filter(field => isTextFieldVisible(field, item)), "poster", "backdrop"])]
     : [...item.locked_fields];
 }
 const dirty = computed(() => !!value.value && (
@@ -163,6 +172,10 @@ onUnmounted(()=>{lifetime.abort();searchRequest?.abort();});
                 <div class="flex max-w-sm">
                   <MetadataLockButton :label="$t('metadata.order')" :locked="locks.includes('order')" @toggle="toggleLock('order')" />
                   <span class="field-input rounded-l-none text-sm">{{ $t('metadata.order') }}</span>
+                </div>
+                <div v-for="field in hiddenNumberingLocks" :key="field" class="flex max-w-sm">
+                  <MetadataLockButton :label="$t(`metadata.fields.${field}`)" :locked="locks.includes(field)" @toggle="toggleLock(field)" />
+                  <span class="field-input rounded-l-none text-sm">{{ $t(`metadata.fields.${field}`) }}</span>
                 </div>
                 <div v-for="field in structuredFields" :key="field" class="space-y-2">
                   <label :for="`metadata-${field}`" class="field-label">{{ $t(`metadata.fields.${field}`) }}</label>

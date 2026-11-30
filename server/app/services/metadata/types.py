@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 
@@ -45,6 +46,7 @@ class MetadataProposal:
     absolute_placements: dict[int, tuple[int, int]] = field(default_factory=dict)
     artwork_errors: list[str] = field(default_factory=list)
     internal_export: bool = False
+    artwork_base: Path | None = None
 
 
 EDITABLE_FIELDS = frozenset({

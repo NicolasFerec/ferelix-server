@@ -18,6 +18,8 @@ async def _fetch(
     http: CachedHTTP,
     child_files: dict[tuple[int, int], Path] | None = None,
     absolute_numbers: list[int] | None = None,
+    *,
+    include_collection: bool = True,
 ) -> MetadataProposal:
     local = read_nfo(nfo, item.kind, item.metadata_locale) if path and (nfo := find_nfo(path, item.kind)) else None
     if local and local.internal_export:
@@ -42,7 +44,9 @@ async def _fetch(
     if pinned_identity:
         ids = {**ids, **(item.provider_ids or {})}
     try:
-        remote = await _fetch_remote(item, library, ids, http, absolute_numbers or [])
+        remote = await _fetch_remote(
+            item, library, ids, http, absolute_numbers or [], include_collection=include_collection
+        )
     except (ProviderUnavailable, IdentificationRequired) as error:
         if local and (local.locked or isinstance(error, ProviderUnavailable)):
             return local
@@ -67,7 +71,13 @@ async def _fetch(
 
 
 async def _fetch_remote(
-    item: MediaItem, library: Library | None, ids: dict[str, str], http: CachedHTTP, absolute_numbers: list[int]
+    item: MediaItem,
+    library: Library | None,
+    ids: dict[str, str],
+    http: CachedHTTP,
+    absolute_numbers: list[int],
+    *,
+    include_collection: bool = True,
 ) -> MetadataProposal:
     anime_profile = library is not None and library.metadata_profile == "anime" and item.kind != "collection"
     preferred = (item.provider_data or {}).get("identification_source")
@@ -94,7 +104,7 @@ async def _fetch_remote(
         else:
             match = select_match(await tmdb.search(item.title, item.kind, item.metadata_locale), item.title, year)
             ids["tmdb"] = match.provider_id
-    remote = await tmdb.fetch(ids["tmdb"], item.kind, item.metadata_locale)
+    remote = await tmdb.fetch(ids["tmdb"], item.kind, item.metadata_locale, include_collection=include_collection)
     if imdb_lookup is not None:
         identifiers = remote.fields.setdefault("provider_ids", {})
         if identifiers.get("imdb", imdb_lookup) != imdb_lookup:

@@ -190,3 +190,36 @@ it("unlocks a legacy globally locked field without unlocking other fields", asyn
     }));
     expect(vi.mocked(metadata.update).mock.calls[0][1].locked_fields).not.toContain("title");
 });
+
+it.each([
+    { numberingLocks: [] },
+    { numberingLocks: ["season_number", "episode_number"] },
+])(
+    "can clear all locks on an unidentified episode (existing numbering locks: $numberingLocks)",
+    async ({ numberingLocks }) => {
+        const episode = {
+            ...item,
+            kind: "episode",
+            can_associate_episode: true,
+            locked: true,
+            locked_fields: numberingLocks,
+        };
+        vi.mocked(metadata.get).mockResolvedValue(episode as never);
+        vi.mocked(metadata.update).mockResolvedValue({ ...episode, locked: false, locked_fields: [], revision: 8 } as never);
+        const view = await open();
+
+        expect(view.find("#metadata-season_number").exists()).toBe(false);
+        expect(view.find("#metadata-episode_number").exists()).toBe(false);
+        view.get("details").element.open = true;
+        for (const lock of view.findAll('button[aria-pressed="true"]')) await lock.trigger("click");
+        await view.get("form").trigger("submit");
+        await flushPromises();
+
+        expect(metadata.update).toHaveBeenCalledWith(1, {
+            expected_revision: 7,
+            changes: {},
+            locked: false,
+            locked_fields: [],
+        });
+    },
+);

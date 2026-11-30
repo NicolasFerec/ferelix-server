@@ -20,6 +20,7 @@ from app.services.metadata import (
     process_metadata_jobs,
     providers,
     queue_nfo_export,
+    refresh_metadata,
     restore_metadata_fields,
 )
 from app.services.metadata import http as metadata_http
@@ -1068,3 +1069,60 @@ async def test_manual_collection_refresh_respects_scope_and_member_locks(
     else:
         fetch_movie.assert_not_awaited()
         assert movie.title == "Original"
+
+
+@pytest.mark.parametrize("sidecar_name", ["film.nfo", "movie.nfo"])
+async def test_recursive_collection_refresh_keeps_external_movie_nfo(
+    db_session, test_library, tmp_path, monkeypatch, sidecar_name
+):
+    test_library.metadata_export_nfo = True
+    collection = await make_item(
+        db_session, kind="collection", metadata_library_id=test_library.id, provider_ids={"tmdb": "30"}
+    )
+    movie = await make_item(
+        db_session, metadata_library_id=test_library.id, collection_id=collection.id, provider_ids={"tmdb": "10"}
+    )
+    folder = tmp_path / "movie"
+    folder.mkdir()
+    media_path = folder / "film.mkv"
+    file = MediaFile(file_path=str(media_path), file_name=media_path.name, file_size=1, file_extension=".mkv")
+    db_session.add(file)
+    await db_session.flush()
+    db_session.add(MediaItemFile(item_id=movie.id, media_file_id=file.id))
+    sidecar = folder / sidecar_name
+    original = "<movie><title>Local title</title><thumb>cover.png</thumb></movie>"
+    sidecar.write_text(original)
+    Image.new("RGB", (4, 4), "blue").save(folder / "cover.png")
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path / "metadata"))
+    monkeypatch.setattr(
+        TMDB,
+        "collection",
+        AsyncMock(
+            side_effect=lambda *_: MetadataProposal(
+                "collection",
+                {"title": "New collection", "provider_ids": {"tmdb": "30"}},
+                children=[MetadataProposal("movie", {"title": "Summary", "provider_ids": {"tmdb": "10"}})],
+            )
+        ),
+    )
+    fetch = AsyncMock(return_value={"id": 10, "title": "Remote title", "overview": "New overview"})
+    monkeypatch.setattr(TMDB, "get", fetch)
+    await db_session.commit()
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+
+    for _ in range(2):
+        await refresh_metadata(db_session, collection.id, collection.revision, recursive=True)
+        await db_session.commit()
+        assert await process_metadata_jobs(session_factory=factory) == 1
+        await db_session.refresh(collection)
+        await db_session.refresh(movie)
+        assert movie.title == "Local title"
+        assert movie.overview == "New overview"
+        assert not movie.locked and not movie.locked_fields
+        assert sidecar.read_text() == original
+        if sidecar_name == "movie.nfo":
+            assert not media_path.with_suffix(".nfo").exists()
+    poster = await db_session.scalar(select(Artwork).where(Artwork.item_id == movie.id, Artwork.role == "poster"))
+    assert poster is not None
+    assert engine.artwork_path(poster.path).is_file()
+    assert fetch.await_count == 2

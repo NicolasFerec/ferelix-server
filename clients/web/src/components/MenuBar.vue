@@ -46,7 +46,7 @@ watch(() => route.fullPath, () => closeMenus());
   <header class="sticky top-0 z-50 border-b border-white/5 bg-background/95 backdrop-blur-md">
     <div class="mx-auto flex h-18 max-w-[1600px] items-center gap-5 px-5 sm:px-8 lg:px-12">
       <RouterLink to="/" class="shrink-0">
-        <img src="/brand/ferelix-wordmark.svg" alt="Ferelix" width="110" height="35" class="block h-auto w-27.5" />
+        <img src="/assets/brand/ferelix-wordmark.svg" alt="Ferelix" width="110" height="35" class="block h-auto w-27.5" />
       </RouterLink>
       <nav class="ferelix-hide-scrollbar hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex" :aria-label="$t('common.menu')">
         <RouterLink to="/" class="shrink-0 rounded-lg px-3 py-2 text-sm transition-colors" :class="route.name === 'home' ? 'bg-white/8 text-white' : 'text-muted hover:text-white'">{{ $t('common.homepage') }}</RouterLink>

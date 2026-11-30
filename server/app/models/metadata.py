@@ -87,6 +87,7 @@ class MetadataJob(Base):
     generation: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String, default="pending", index=True)
     mode: Mapped[str] = mapped_column(String, default="unlocked", server_default="unlocked")
+    recursive: Mapped[bool | None] = mapped_column(Boolean)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
     lease_until: Mapped[datetime | None] = mapped_column(DateTime)

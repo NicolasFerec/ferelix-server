@@ -42,9 +42,9 @@ beforeEach(() => {
     });
 });
 afterEach(() => wrapper?.unmount());
-async function open() {
+async function open(association = false) {
     const view = mount(MetadataEditor, {
-        props: { itemId: 1 },
+        props: { itemId: 1, association },
         global: {
             stubs: { ModalDialog: { template: "<div><slot/><slot name='footer'/></div>" }, RouterLink: { template: "<a><slot/></a>" } },
         },
@@ -89,7 +89,7 @@ it("shows a revision conflict and never reports a successful save", async () => 
 });
 it("shows provider failure with retry instead of silently disabling search", async () => {
     vi.mocked(metadata.providers).mockRejectedValueOnce(new Error("offline"));
-    const view = await open();
+    const view = await open(true);
     expect(view.get('[role="alert"]').text()).toContain("metadata.providersFailed");
     await view.get('[role="alert"] button').trigger("click");
     await flushPromises();
@@ -98,30 +98,20 @@ it("shows provider failure with retry instead of silently disabling search", asy
 });
 it("aborts identification searches when the editor closes", async () => {
     vi.mocked(metadata.search).mockReturnValue(new Promise(() => {}));
-    const view = await open();
+    const view = await open(true);
     await view.get("#metadata-query").setValue("Title");
-    await view.findAll("form")[1].trigger("submit");
+    await view.get("form").trigger("submit");
     expect(metadata.search).toHaveBeenCalledWith("Title", "movie", "fr-FR", "tmdb", expect.any(AbortSignal));
     view.unmount();
     wrapper = undefined;
     expect(vi.mocked(metadata.search).mock.calls[0][4]?.aborted).toBe(true);
 });
-it("keeps local refresh usable without remote providers and hides episode-only fields for films", async () => {
-    vi.mocked(metadata.providers).mockResolvedValue({
-        tmdb_configured: false,
-        anidb_configured: false,
-        metadata_dir: "/metadata",
-    });
+it("keeps refresh and association out of the editor and hides episode-only fields for films", async () => {
     const view = await open();
     expect(view.find("#metadata-season_number").exists()).toBe(false);
     expect(view.find("#metadata-episode_number").exists()).toBe(false);
-    const refresh = view.findAll("button").find((button) => button.text() === "metadata.refresh");
-    expect(refresh).toBeDefined();
-    if (!refresh) throw new Error("Missing refresh action");
-    expect(refresh.attributes("disabled")).toBeUndefined();
-    await refresh.trigger("click");
-    await flushPromises();
-    expect(metadata.refresh).toHaveBeenCalledWith(1, 7, "unlocked");
+    expect(view.find("#metadata-query").exists()).toBe(false);
+    expect(view.text()).not.toContain("metadata.refresh");
 });
 it("uses the returned revision without a follow-up GET after synchronous edits", async () => {
     const view = await open();
@@ -146,12 +136,15 @@ it("uses the returned revision without a follow-up GET after synchronous edits",
     );
 });
 it("offers an explicit reload when a queued update cannot refresh its revision", async () => {
-    const view = await open();
-    vi.mocked(metadata.refresh).mockResolvedValue({ id: 9, status: "pending" } as never);
+    const view = await open(true);
+    vi.mocked(metadata.search).mockResolvedValue([{ provider: "tmdb", provider_id: "10", title: "Title" }] as never);
+    await view.get("form").trigger("submit");
+    await flushPromises();
+    vi.mocked(metadata.identify).mockResolvedValue({ id: 9, status: "pending" } as never);
     vi.mocked(metadata.get).mockRejectedValueOnce(new Error("GET unavailable"));
-    const refresh = view.findAll("button").find((button) => button.text() === "metadata.refresh");
-    if (!refresh) throw new Error("Missing refresh");
-    await refresh.trigger("click");
+    const identify = view.findAll("button").find((button) => button.text() === "metadata.identifyAction");
+    if (!identify) throw new Error("Missing identify action");
+    await identify.trigger("click");
     await flushPromises();
     expect(view.find('[role="status"]').exists()).toBe(false);
     expect(view.get('[role="alert"] button').text()).toBe("metadata.reload");
@@ -169,13 +162,13 @@ it("requires association to place an unresolved episode instead of editing disco
         can_associate_episode: true,
         metadata_library_id: 8,
     } as never);
-    const view = await open();
+    const view = await open(true);
     expect(view.find("#metadata-season_number").exists()).toBe(false);
     expect(view.find("#metadata-episode_number").exists()).toBe(false);
     expect(view.text()).toContain("metadata.associateEpisode");
 });
 
-it("unlocks a legacy globally locked field and then refreshes unlocked values", async () => {
+it("unlocks a legacy globally locked field without unlocking other fields", async () => {
     vi.mocked(metadata.get).mockResolvedValue({ ...item, locked: true } as never);
     const view = await open();
     expect(view.find('input[type="checkbox"]').exists()).toBe(false);
@@ -196,8 +189,4 @@ it("unlocks a legacy globally locked field and then refreshes unlocked values", 
         locked_fields: expect.arrayContaining(["overview", "poster", "backdrop"]),
     }));
     expect(vi.mocked(metadata.update).mock.calls[0][1].locked_fields).not.toContain("title");
-    const refresh = view.findAll("button").find(button => button.text() === "metadata.refresh");
-    if (!refresh) throw new Error("Missing refresh action");
-    await refresh.trigger("click");
-    expect(metadata.refresh).toHaveBeenCalledWith(1, 8, "unlocked");
 });

@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, UserItemState
+from app.models import Library, MediaFile, MediaItem, MediaItemFile, MediaView, MetadataJob, UserItemState
 from app.services.item_catalogue import item_cards
 from app.services.item_discovery import attach_file, discover_items, parse_name
 
@@ -154,6 +154,32 @@ async def test_metadata_mutations_admin_only_and_conflicts(
     assert response.status_code == 200
     assert "overview" in response.json()["locked_fields"]
     assert (await client.patch(path, json=payload, headers=admin_auth_headers)).status_code == 409
+
+
+async def test_metadata_refresh_queues_the_selected_season_scope(client, db_session, test_library, admin_auth_headers):
+    series = MediaItem(kind="series", title="Series", metadata_library_id=test_library.id)
+    db_session.add(series)
+    await db_session.flush()
+    season = MediaItem(
+        kind="season",
+        title="Season",
+        metadata_library_id=test_library.id,
+        parent_id=series.id,
+        series_id=series.id,
+        season_number=1,
+    )
+    db_session.add(season)
+    await db_session.commit()
+    payload = {"expected_revision": season.revision, "recursive": False}
+    path = f"/api/v1/dashboard/metadata/items/{season.id}/refresh"
+
+    response = await client.post(path, json=payload, headers=admin_auth_headers)
+
+    assert response.status_code == 200
+    job = await db_session.get(MetadataJob, response.json()["id"])
+    assert job is not None
+    assert job.item_id == season.id and job.recursive is False
+    assert (await client.post(path, json=payload, headers=admin_auth_headers)).status_code == 409
 
 
 async def test_web_tv_library_creates_episode_hierarchy(db_session, test_library):

@@ -42,6 +42,7 @@ class IdentifyRequest(RevisionRequest):
 
 class RefreshRequest(RevisionRequest):
     mode: Literal["missing", "unlocked"] = "unlocked"
+    recursive: bool | None = None
 
 
 class RestoreRequest(RevisionRequest):
@@ -142,6 +143,7 @@ async def identify(item_id: int, payload: IdentifyRequest, session: Session) -> 
             session, item_id, payload.expected_revision, payload.provider, payload.provider_id
         )
         await session.commit()
+        await session.refresh(job)
         return job
     except (ValueError, ProviderUnavailable) as error:
         raise metadata_error(error) from error
@@ -151,8 +153,11 @@ async def identify(item_id: int, payload: IdentifyRequest, session: Session) -> 
 async def refresh(item_id: int, payload: RefreshRequest, session: Session) -> MetadataJob:
     await admin_item(session, item_id)
     try:
-        job = await refresh_metadata(session, item_id, payload.expected_revision, payload.mode)
+        job = await refresh_metadata(
+            session, item_id, payload.expected_revision, payload.mode, recursive=payload.recursive
+        )
         await session.commit()
+        await session.refresh(job)
         return job
     except (ValueError, ProviderUnavailable) as error:
         raise metadata_error(error) from error

@@ -7,7 +7,7 @@ import MetadataLockButton from "@/components/MetadataLockButton.vue";
 import ModalDialog from "@/components/ModalDialog.vue";
 
 const modalFormId = useId();
-const props=defineProps<{itemId:number}>();
+const props=defineProps<{itemId:number; association?:boolean}>();
 const emit=defineEmits<{close:[];saved:[];associated:[itemId:number]}>();
 const {t,te}=useI18n();
 const value=ref<MetadataItem|null>(null);
@@ -113,11 +113,6 @@ async function identify(candidate:Awaited<ReturnType<typeof metadata.search>>[nu
   const revision=value.value.revision;
   await mutate(()=>metadata.identify(props.itemId,revision,candidate.provider as "tmdb"|"anidb",candidate.provider_id),"metadata.queued");
 }
-async function refresh(){
-  if(!value.value)return;
-  const revision=value.value.revision;
-  await mutate(()=>metadata.refresh(props.itemId,revision,"unlocked"),"metadata.queued");
-}
 async function upload(event:Event,role:"poster"|"backdrop"){
   const input=event.target as HTMLInputElement;const file=input.files?.[0];
   if(!value.value || !file)return;
@@ -129,21 +124,28 @@ async function loadProviders(){
   try{const result=await metadata.providers(lifetime.signal);lifetime.signal.throwIfAborted();providerStatus.value=result;if(!result.tmdb_configured && result.anidb_configured)provider.value="anidb";}
   catch{if(!lifetime.signal.aborted)providerError.value=t("metadata.providersFailed");}
 }
-onMounted(()=>{void load();void loadProviders();});
+onMounted(()=>{void load();if(props.association)void loadProviders();});
 onUnmounted(()=>{lifetime.abort();searchRequest?.abort();});
 </script>
 
 <template>
-  <ModalDialog :label="value ? $t('metadata.editTitle', { title: value.title }) : $t('metadata.edit')" width="lg" :busy="pending" @close="emit('close')">
+  <ModalDialog :label="association ? $t('metadata.correctAssociation') : value ? $t('metadata.editTitle', { title: value.title }) : $t('metadata.edit')" width="lg" :busy="pending" @close="emit('close')">
       <p v-if="value" class="mb-4 text-xs text-muted">{{ $t('metadata.status') }} · {{ te(`metadata.itemStatus.${value.metadata_status}`) ? $t(`metadata.itemStatus.${value.metadata_status}`) : value.metadata_status }} · {{ value.metadata_locale }}</p>
       <div v-if="error" role="alert" class="form-error mb-5"><p>{{ error }}</p><button v-if="reloadRequired" type="button" :disabled="pending || loading" class="mt-3 underline" @click="load">{{ $t('metadata.reload') }}</button></div><p v-if="notice" role="status" class="mb-5 text-sm text-emerald-300">{{ notice }}</p>
       <p v-if="loading" role="status">{{ $t('common.loading') }}</p>
       <button v-else-if="!value" type="button" class="button-secondary" @click="load">{{ $t('common.retry') }}</button>
       <template v-else>
-        <fieldset v-if="value.can_associate_episode" :disabled="pending || reloadRequired || !!dirty" class="mb-8 border-b border-outline pb-7"><EpisodeAssociationForm v-if="value.can_associate_episode" :key="value.revision" :item="value" @conflict="reloadRequired=true;error=t('metadata.conflict')" @busy="pending=$event" @associated="emit('associated',$event)" /></fieldset>
-        <form :id="modalFormId" @submit.prevent="save">
+        <fieldset v-if="association && value.can_associate_episode" :disabled="pending || reloadRequired">
+          <EpisodeAssociationForm
+            :key="value.revision"
+            :item="value"
+            @conflict="reloadRequired=true;error=t('metadata.conflict')"
+            @busy="pending=$event"
+            @associated="emit('associated',$event)"
+          />
+        </fieldset>
+        <form v-if="!association" :id="modalFormId" @submit.prevent="save">
           <fieldset :disabled="pending || reloadRequired" class="space-y-5">
-            <p class="text-sm leading-5 text-muted">{{ $t('metadata.lockHelp') }}</p>
             <div class="grid gap-5 sm:grid-cols-2">
               <div v-for="field in visibleTextFields" :key="field" :class="field === 'overview' ? 'sm:col-span-2' : ''" class="space-y-2">
                 <label :for="`metadata-${field}`" class="field-label">{{ $t(`metadata.fields.${field}`) }}</label>
@@ -185,8 +187,8 @@ onUnmounted(()=>{lifetime.abort();searchRequest?.abort();});
             </section>
           </fieldset>
         </form>
-        <p v-if="dirty" class="my-6 text-xs text-muted">{{ $t('metadata.saveBeforeActions') }}</p>
-        <fieldset :disabled="pending || reloadRequired || !!dirty" class="mt-8 space-y-7 border-t border-outline pt-7">
+        <p v-if="association && !canIdentify && !value.can_associate_episode" class="text-sm text-muted">{{ $t('metadata.associationUnsupported') }}</p>
+        <fieldset v-if="association && canIdentify" :disabled="pending || reloadRequired" class="space-y-5">
           <p v-if="providerError" role="alert" class="form-error">{{ providerError }} <button type="button" class="underline" @click="loadProviders">{{ $t('common.retry') }}</button></p>
           <section v-if="canIdentify" class="space-y-4"><h3 class="font-semibold">{{ $t('metadata.identify') }}</h3><p v-if="providerStatus && !hasProvider" class="text-sm text-muted">{{ $t('metadata.providerUnavailable') }}</p><label v-if="providerStatus?.tmdb_configured && providerStatus?.anidb_configured" class="block space-y-2"><span class="field-label">{{ $t('metadata.provider') }}</span><select v-model="provider" class="field-input"><option value="tmdb">TMDB</option><option value="anidb">AniDB</option></select></label><form class="flex flex-wrap gap-3" @submit.prevent="search"><label for="metadata-query" class="sr-only">{{ $t('discovery.title') }}</label><input id="metadata-query" v-model="searchQuery" type="search" class="field-input min-w-0 flex-1" required maxlength="200" /><button type="submit" :disabled="searchLoading || !hasProvider" class="button-secondary">{{ $t('discovery.action') }}</button></form><p v-if="searchLoading" role="status">{{ $t('common.loading') }}</p><p v-if="searched && !matches.length" role="status" class="text-sm text-muted">{{ $t('metadata.noMatches') }}</p><ul class="space-y-3"><li v-for="candidate in matches" :key="`${candidate.provider}:${candidate.provider_id}`" class="rounded-sm border border-outline p-4"><div class="flex items-start justify-between gap-4"><div><p class="font-medium">{{ candidate.title }} <span class="text-muted">{{ candidate.year }}</span></p><p class="mt-1 text-xs text-muted">{{ candidate.provider }} · {{ candidate.provider_id }}</p></div><button type="button" class="button-secondary" @click="identify(candidate)">{{ $t('metadata.identifyAction') }}</button></div><p v-if="candidate.overview" class="mt-3 text-sm leading-6 text-muted">{{ candidate.overview }}</p></li></ul></section>
           <div class="flex flex-wrap items-center gap-3">
@@ -195,9 +197,8 @@ onUnmounted(()=>{lifetime.abort();searchRequest?.abort();});
         </fieldset>
       </template>
     <template #footer>
-      <button v-if="value" type="button" :disabled="pending || loading || reloadRequired || dirty" class="button-secondary mr-auto" @click="refresh">{{ $t('metadata.refresh') }}</button>
       <button type="button" :disabled="pending" class="button-secondary" @click="emit('close')">{{ $t('common.cancel') }}</button>
-      <button v-if="value" type="submit" :form="modalFormId" :disabled="pending || loading || reloadRequired || !dirty" class="button-primary">{{ $t('common.save') }}</button>
+      <button v-if="value && !association" type="submit" :form="modalFormId" :disabled="pending || loading || reloadRequired || !dirty" class="button-primary">{{ $t('common.save') }}</button>
     </template>
   </ModalDialog>
 </template>

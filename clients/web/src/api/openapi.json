@@ -12759,6 +12759,17 @@
             ],
             "title": "Mode",
             "default": "unlocked"
+          },
+          "recursive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recursive"
           }
         },
         "type": "object",

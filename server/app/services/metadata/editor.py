@@ -122,12 +122,27 @@ async def identify_metadata(
 
 
 async def refresh_metadata(
-    session: AsyncSession, item_id: int, expected_revision: int, mode: str = "unlocked"
+    session: AsyncSession,
+    item_id: int,
+    expected_revision: int,
+    mode: str = "unlocked",
+    *,
+    recursive: bool | None = None,
 ) -> MetadataJob:
     if mode not in {"missing", "unlocked"}:
         raise ValueError("Refresh mode must be missing or unlocked")
     item = await apply_metadata_patch(session, item_id, expected_revision, {})
-    if item.kind in {"season", "episode"} and item.series_id:
+    if (
+        recursive is not None
+        and item.kind in {"season", "episode"}
+        and (
+            item.series_id is None
+            or item.season_number is None
+            or (item.kind == "episode" and item.episode_number is None)
+        )
+    ):
+        raise ValueError("Associate the episode or season before refreshing its metadata")
+    if recursive is None and item.kind in {"season", "episode"} and item.series_id:
         series = await session.get(MediaItem, item.series_id)
         if series is None:
             raise ValueError("Containing series is unavailable")
@@ -136,6 +151,7 @@ async def refresh_metadata(
         item.revision += 1
     job = await enqueue_metadata(session, item)
     job.mode = mode
+    job.recursive = recursive
     return job
 
 

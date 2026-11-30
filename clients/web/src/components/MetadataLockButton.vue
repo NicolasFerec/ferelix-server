@@ -15,7 +15,7 @@ const hint = computed(() => t(
   <button
     type="button"
     :aria-label="hint"
-    :title="hint"
+    :title="!locked ? t('metadata.autoLockHint') : hint"
     :aria-pressed="locked"
     :disabled="automatic"
     class="flex w-11 shrink-0 items-center justify-center self-stretch rounded-l-xl border border-r-0 border-outline focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary-400"

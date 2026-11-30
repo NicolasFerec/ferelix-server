@@ -233,11 +233,12 @@ async def _save_collection(session: AsyncSession, owner: MediaItem, proposal: Me
     for child in proposal.children:
         movie_id = child.fields["provider_ids"]["tmdb"]
         matches = [row for row in existing if row.kind == "movie" and (row.provider_ids or {}).get("tmdb") == movie_id]
-        movie = min(matches, key=lambda row: (row.id not in linked_ids, row.id), default=None)
+        # Keep the item whose job is being applied: deleting it would cascade to that job.
+        movie = min(matches, key=lambda row: (row.id != owner.id, row.id not in linked_ids, row.id), default=None)
         if movie is not None:
             for duplicate in matches:
                 if duplicate.id != movie.id and duplicate.collection_id in (None, collection.id):
-                    await _merge_collection_movie(session, movie, duplicate)
+                    await _merge_collection_movie(session, movie, duplicate, owner.id)
         if movie is None:
             movie = MediaItem(
                 kind="movie",
@@ -254,13 +255,13 @@ async def _save_collection(session: AsyncSession, owner: MediaItem, proposal: Me
         await _save_artwork(session, movie, child.prepared_artwork, "missing")
 
 
-async def _merge_collection_movie(session: AsyncSession, movie: MediaItem, duplicate: MediaItem) -> None:
+async def _merge_collection_movie(session: AsyncSession, movie: MediaItem, duplicate: MediaItem, owner_id: int) -> None:
     """Consolidate two entries with the same provider identity into one movie."""
     for entry in sorted((movie, duplicate), key=lambda row: row.id):
         claimed = await session.scalar(
             update(MediaItem)
             .where(MediaItem.id == entry.id, MediaItem.revision == entry.revision)
-            .values(revision=MediaItem.revision + 1, generation=MediaItem.generation + 1)
+            .values(revision=MediaItem.revision + 1, generation=MediaItem.generation + int(entry.id != owner_id))
             .returning(MediaItem.id)
         )
         if claimed is None:

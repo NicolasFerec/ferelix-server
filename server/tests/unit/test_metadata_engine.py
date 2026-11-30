@@ -398,7 +398,10 @@ async def test_imdb_resolution_rejects_conflicting_detail_identity(db_session, m
 
 
 @pytest.mark.asyncio
-async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(db_session, monkeypatch, test_user):
+@pytest.mark.parametrize("refresh_placeholder", [False, True])
+async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
+    db_session, monkeypatch, test_user, refresh_placeholder
+):
     item = await make_item(db_session, provider_ids={"tmdb": "10"})
     await enqueue_metadata(db_session, item)
     await db_session.commit()
@@ -443,7 +446,12 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
     db_session.add(file)
     await db_session.flush()
     db_session.add(MediaItemFile(item_id=sequel.id, media_file_id=file.id))
-    await enqueue_metadata(db_session, sequel)
+    if refresh_placeholder:
+        sequel.provider_ids = {"tmdb": "11"}
+    survivor, duplicate = (placeholder, sequel) if refresh_placeholder else (sequel, placeholder)
+    survivor_id, duplicate_id = survivor.id, duplicate.id
+    job = await enqueue_metadata(db_session, survivor)
+    job_id = job.id
     await db_session.commit()
     monkeypatch.setattr(
         engine,
@@ -457,16 +465,18 @@ async def test_collection_import_keeps_existing_movie_and_creates_missing_parts(
         ),
     )
     assert await process_metadata_jobs(session_factory=factory) == 1
-    await db_session.refresh(sequel)
-    assert sequel.title == "Manually edited sequel"
-    assert "title" in sequel.locked_fields
-    state = await db_session.get(UserItemState, (test_user.id, sequel.id))
+    await db_session.refresh(survivor)
+    assert survivor.title == "Manually edited sequel"
+    assert "title" in survivor.locked_fields
+    state = await db_session.get(UserItemState, (test_user.id, survivor_id))
     assert state and state.watched
-    assert await db_session.scalar(select(MediaItem.id).where(MediaItem.id == placeholder_id)) is None
-    assert sequel.collection_id == saga.id
-    assert (await db_session.get(MediaItemFile, (sequel.id, file.id))) is not None
+    assert await db_session.scalar(select(MediaItem.id).where(MediaItem.id == duplicate_id)) is None
+    assert survivor.collection_id == saga.id
+    assert (await db_session.get(MediaItemFile, (survivor_id, file.id))) is not None
     ids = set(await db_session.scalars(select(MediaItem.id).where(MediaItem.collection_id == saga.id)))
-    assert ids == {item.id, sequel.id}
+    assert ids == {item.id, survivor_id}
+    completed = await db_session.get(MetadataJob, job_id, populate_existing=True)
+    assert completed and completed.status == "done" and completed.item_id == survivor_id
 
 
 @pytest.mark.asyncio

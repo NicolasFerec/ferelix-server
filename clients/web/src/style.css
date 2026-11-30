@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+:root {
+    --ui-radius: 0.25rem;
+}
+
+/* Existing corner utilities share the same radius as catalogue posters. */
+@theme inline {
+    --radius-sm: var(--ui-radius);
+    --radius-md: var(--ui-radius);
+    --radius-lg: var(--ui-radius);
+    --radius-xl: var(--ui-radius);
+    --radius-2xl: var(--ui-radius);
+}
+
 @theme {
     --color-primary-50: #e6f0ff;
     --color-primary-100: #b3d1ff;
@@ -192,7 +205,7 @@
     left: 1rem;
     transform: translateY(-200%);
     padding: 0.75rem 1rem;
-    border-radius: 0.75rem;
+    border-radius: var(--ui-radius);
     background: white;
     color: #101623;
 }

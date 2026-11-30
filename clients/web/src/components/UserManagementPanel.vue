@@ -476,7 +476,7 @@ onMounted(async () => {
               <input
                 v-model="form.is_active"
                 type="checkbox"
-                class="h-4 w-4 rounded border-gray-600 bg-background text-primary-600 focus:ring-primary-500"
+                class="h-4 w-4 rounded-sm border-gray-600 bg-background text-primary-600 focus:ring-primary-500"
               />
               {{ form.is_active ? t("users.active") : t("users.inactive") }}
             </label>

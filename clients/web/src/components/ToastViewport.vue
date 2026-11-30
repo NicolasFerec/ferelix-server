@@ -92,7 +92,7 @@ function progressStyle(toast: Toast): Record<string, string> {
             <p class="min-w-0 flex-1 text-sm font-medium leading-5">{{ toast.message }}</p>
             <button
               type="button"
-              class="-mr-1 rounded p-1 text-current opacity-70 transition-opacity hover:opacity-100"
+              class="-mr-1 rounded-sm p-1 text-current opacity-70 transition-opacity hover:opacity-100"
               :aria-label="$t('common.close')"
               @click="dismissToast(toast.id)"
             >

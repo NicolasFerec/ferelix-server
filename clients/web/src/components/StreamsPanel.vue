@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
 
         <div class="bg-background px-4 py-3">
           <div class="flex gap-3">
-            <div class="flex h-12 w-12 flex-none items-center justify-center rounded bg-background text-sm font-semibold text-white">
+            <div class="flex h-12 w-12 flex-none items-center justify-center rounded-sm bg-background text-sm font-semibold text-white">
               {{ playbackLabel(stream).slice(0, 2).toUpperCase() }}
             </div>
             <div class="min-w-0 text-sm">
@@ -267,7 +267,7 @@ onBeforeUnmount(() => {
             <div v-if="stream.acceleration.device">{{ $t("streams.device") }}: {{ stream.acceleration.device }}</div>
             <code
               v-if="stream.acceleration.ffmpeg_command"
-              class="mt-2 block max-h-28 overflow-auto whitespace-pre-wrap break-all rounded bg-black/50 p-2 text-gray-300"
+              class="mt-2 block max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-sm bg-black/50 p-2 text-gray-300"
             >
               {{ stream.acceleration.ffmpeg_command }}
             </code>

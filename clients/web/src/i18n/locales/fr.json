@@ -63,6 +63,8 @@
         "error": "Échec de la configuration"
     },
     "settings": {
+        "aboutFerelix": "À propos de Ferelix",
+        "tmdbAttribution": "This product uses the TMDB API but is not endorsed or certified by TMDB.",
         "title": "Paramètres",
         "username": "Nom d'utilisateur",
         "email": "Email",

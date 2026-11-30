@@ -24,6 +24,7 @@ from app.services.metadata import (
     save_manual_artwork,
     search_metadata,
 )
+from app.services.metadata.credentials import tmdb_token
 from app.services.metadata.types import MatchCandidate
 
 router = APIRouter(prefix="/api/v1/dashboard/metadata", tags=["metadata"], dependencies=[Depends(require_admin)])
@@ -71,7 +72,7 @@ def metadata_error(error: Exception) -> HTTPException:
 @router.get("/providers", response_model=ProviderStatus)
 async def providers() -> ProviderStatus:
     return ProviderStatus(
-        tmdb_configured=bool(os.getenv("FERELIX_TMDB_TOKEN")),
+        tmdb_configured=bool(tmdb_token()),
         anidb_configured=bool(os.getenv("FERELIX_ANIDB_CLIENT")),
         metadata_dir=str(metadata_directory()),
     )

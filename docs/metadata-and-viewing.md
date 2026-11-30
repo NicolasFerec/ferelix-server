@@ -4,10 +4,14 @@
 
 Chaque bibliothèque définit **une seule langue de métadonnées** (`fr-FR` initialement), un profil standard ou animé, et l'activation éventuelle de l'export NFO. Les préférences audio/sous-titres du lecteur restent indépendantes. Un changement de langue relance l'enrichissement sans enlever les verrous administrateur.
 
-Configurer les fournisseurs dans l'environnement du serveur, puis redémarrer :
+TMDB fonctionne dès l’installation avec le jeton de lecture fourni par Ferelix. Aucune clé n’est à saisir. Pour remplacer cet identifiant partagé ou activer AniDB, configurer l’environnement du serveur puis redémarrer. Une valeur vide de `FERELIX_TMDB_TOKEN` conserve le jeton intégré.
+
+Le jeton intégré est public dans les distributions et dépend du compte TMDB qui l’a enregistré. Son enregistrement doit correspondre à Ferelix avant publication. Les conditions TMDB imposent une attribution et un accord adapté en cas d’usage commercial (https://developer.themoviedb.org/docs/faq).
+
+Surcharges facultatives :
 
 ```dotenv
-FERELIX_TMDB_TOKEN=<API Read Access Token TMDB>
+FERELIX_TMDB_TOKEN=<API Read Access Token ou clé API v3 TMDB>
 FERELIX_ANIDB_CLIENT=<nom de client enregistré auprès d'AniDB>
 FERELIX_ANIDB_CLIENT_VERSION=1
 FERELIX_METADATA_DIR=/config/metadata

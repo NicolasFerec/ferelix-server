@@ -9,6 +9,7 @@ import unicodedata
 from typing import Any
 from urllib.parse import urlencode
 
+from .credentials import tmdb_token
 from .files import parse_xml
 from .http import CachedHTTP, download
 from .types import (
@@ -42,13 +43,18 @@ def select_match(candidates: list[MatchCandidate], title: str, year: int | None)
 class TMDB:
     def __init__(self, http: CachedHTTP, token: str | None = None):
         self.http = http
-        self.token = token if token is not None else os.environ.get("FERELIX_TMDB_TOKEN", "")
+        self.token = token if token is not None else tmdb_token()
 
     async def get(self, path: str, **params: Any) -> dict[str, Any]:
         if not self.token:
             raise ProviderUnavailable("Configure FERELIX_TMDB_TOKEN to retrieve TMDB metadata")
+        headers = None
+        if re.fullmatch(r"[0-9a-fA-F]{32}", self.token):
+            params["api_key"] = self.token
+        else:
+            headers = {"Authorization": f"Bearer {self.token}"}
         url = f"https://api.themoviedb.org/3/{path}?{urlencode(params)}"
-        result = await self.http.json(url, "tmdb", headers={"Authorization": f"Bearer {self.token}"}, days=1)
+        result = await self.http.json(url, "tmdb", headers=headers, days=1)
         if not isinstance(result, dict) or result.get("success") is False:
             raise ProviderUnavailable("TMDB returned an invalid response")
         return result

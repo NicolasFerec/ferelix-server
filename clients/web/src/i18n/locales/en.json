@@ -63,6 +63,8 @@
         "error": "Setup failed"
     },
     "settings": {
+        "aboutFerelix": "About Ferelix",
+        "tmdbAttribution": "This product uses the TMDB API but is not endorsed or certified by TMDB.",
         "title": "Settings",
         "username": "Username",
         "email": "Email",

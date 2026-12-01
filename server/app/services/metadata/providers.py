@@ -92,7 +92,9 @@ class TMDB:
         except ValueError as error:
             raise IdentificationRequired("TMDB returned an invalid identity for this IMDb identifier") from error
 
-    async def fetch(self, identifier: str, kind: str, locale: str) -> MetadataProposal:
+    async def fetch(
+        self, identifier: str, kind: str, locale: str, *, include_collection: bool = True
+    ) -> MetadataProposal:
         identifier = positive_id(identifier)
         if kind == "collection":
             return await self.collection(identifier, locale)
@@ -105,7 +107,7 @@ class TMDB:
         if str(data.get("id")) != identifier:
             raise ProviderUnavailable("TMDB returned a different identity")
         proposal = tmdb_proposal(data, kind, locale)
-        if kind == "movie" and (data.get("belongs_to_collection") or {}).get("id"):
+        if include_collection and kind == "movie" and (data.get("belongs_to_collection") or {}).get("id"):
             proposal.collection = await self.collection(str(data["belongs_to_collection"]["id"]), locale)
         if kind == "series":
             seasons = data.get("seasons")

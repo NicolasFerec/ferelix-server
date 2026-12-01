@@ -4030,6 +4030,8 @@ export interface components {
              * @enum {string}
              */
             mode: "missing" | "unlocked";
+            /** Recursive */
+            recursive?: boolean | null;
         };
     };
     responses: never;

@@ -20,6 +20,7 @@ from app.services.metadata import (
     process_metadata_jobs,
     providers,
     queue_nfo_export,
+    refresh_metadata,
     restore_metadata_fields,
 )
 from app.services.metadata import http as metadata_http
@@ -930,3 +931,198 @@ async def test_locked_series_nfo_preserves_fields_and_can_import_seasons(db_sess
         fetch.assert_awaited_once()
         assert proposal.children == [season]
         assert proposal.hierarchy_complete and proposal.order_confirmed
+
+
+@pytest.mark.parametrize(
+    ("target", "recursive", "changed"),
+    [
+        ("series", False, {"series"}),
+        ("series", True, {"series", "season", "episode", "sibling"}),
+        ("season", False, {"season"}),
+        ("season", True, {"season", "episode"}),
+        ("episode", False, {"episode"}),
+    ],
+)
+async def test_manual_refresh_respects_the_requested_hierarchy(
+    db_session, test_library, monkeypatch, target, recursive, changed
+):
+    from app.services.metadata import refresh_metadata
+
+    root = await make_item(db_session, kind="series", metadata_library_id=test_library.id)
+    season = await make_item(
+        db_session,
+        kind="season",
+        metadata_library_id=test_library.id,
+        parent_id=root.id,
+        series_id=root.id,
+        season_number=1,
+    )
+    sibling = await make_item(
+        db_session,
+        kind="season",
+        metadata_library_id=test_library.id,
+        parent_id=root.id,
+        series_id=root.id,
+        season_number=2,
+    )
+    episode = await make_item(
+        db_session,
+        kind="episode",
+        metadata_library_id=test_library.id,
+        parent_id=season.id,
+        series_id=root.id,
+        season_number=1,
+        episode_number=1,
+        overview="Manual overview",
+        locked_fields=["overview"],
+    )
+    catalogue = MetadataProposal(
+        "series",
+        {"title": "New series"},
+        hierarchy_complete=True,
+        order_confirmed=True,
+        children=[
+            MetadataProposal(
+                "season",
+                {"title": "New season", "season_number": 1},
+                hierarchy_complete=True,
+                children=[
+                    MetadataProposal(
+                        "episode",
+                        {
+                            "title": "New episode",
+                            "season_number": 1,
+                            "episode_number": 1,
+                            "overview": "Provider overview",
+                        },
+                    )
+                ],
+            ),
+            MetadataProposal("season", {"title": "New sibling", "season_number": 2}),
+        ],
+    )
+    nodes = {"series": root, "season": season, "episode": episode, "sibling": sibling}
+    chosen = nodes[target]
+    job = await refresh_metadata(db_session, chosen.id, chosen.revision, recursive=recursive)
+    await db_session.commit()
+    assert job.item_id == chosen.id and job.recursive is recursive
+    fetch = AsyncMock(return_value=catalogue)
+    monkeypatch.setattr(engine, "_fetch", fetch)
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    assert await process_metadata_jobs(session_factory=factory) == 1
+    assert fetch.call_args.args[0].id == root.id
+    for name, node in nodes.items():
+        await db_session.refresh(node)
+        assert node.title == (f"New {name}" if name in changed else "Original")
+    assert episode.overview == "Manual overview"
+    if target == "series" and not recursive:
+        assert not root.hierarchy_complete
+
+
+@pytest.mark.parametrize("recursive", [False, True])
+async def test_manual_collection_refresh_respects_scope_and_member_locks(
+    db_session, test_library, monkeypatch, recursive
+):
+    from app.services.metadata import refresh_metadata
+
+    collection = await make_item(
+        db_session, kind="collection", metadata_library_id=test_library.id, provider_ids={"tmdb": "30"}
+    )
+    movie = await make_item(
+        db_session,
+        metadata_library_id=test_library.id,
+        collection_id=collection.id,
+        provider_ids={"tmdb": "10"},
+        overview="Manual overview",
+        locked_fields=["overview"],
+    )
+    monkeypatch.setattr(
+        engine,
+        "_fetch",
+        AsyncMock(
+            return_value=MetadataProposal(
+                "collection",
+                {"title": "New collection", "provider_ids": {"tmdb": "30"}},
+                children=[MetadataProposal("movie", {"title": "Summary", "provider_ids": {"tmdb": "10"}})],
+            )
+        ),
+    )
+    fetch_movie = AsyncMock(
+        return_value=MetadataProposal(
+            "movie", {"title": "New movie", "provider_ids": {"tmdb": "10"}, "overview": "Provider overview"}
+        )
+    )
+    monkeypatch.setattr(engine.TMDB, "fetch", fetch_movie)
+    await refresh_metadata(db_session, collection.id, collection.revision, recursive=recursive)
+    await db_session.commit()
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+
+    assert await process_metadata_jobs(session_factory=factory) == 1
+    await db_session.refresh(collection)
+    await db_session.refresh(movie)
+    assert collection.title == "New collection"
+    assert movie.collection_id == collection.id
+    assert movie.overview == "Manual overview"
+    if recursive:
+        fetch_movie.assert_awaited_once_with("10", "movie", collection.metadata_locale, include_collection=False)
+        assert movie.title == "New movie"
+    else:
+        fetch_movie.assert_not_awaited()
+        assert movie.title == "Original"
+
+
+@pytest.mark.parametrize("sidecar_name", ["film.nfo", "movie.nfo"])
+async def test_recursive_collection_refresh_keeps_external_movie_nfo(
+    db_session, test_library, tmp_path, monkeypatch, sidecar_name
+):
+    test_library.metadata_export_nfo = True
+    collection = await make_item(
+        db_session, kind="collection", metadata_library_id=test_library.id, provider_ids={"tmdb": "30"}
+    )
+    movie = await make_item(
+        db_session, metadata_library_id=test_library.id, collection_id=collection.id, provider_ids={"tmdb": "10"}
+    )
+    folder = tmp_path / "movie"
+    folder.mkdir()
+    media_path = folder / "film.mkv"
+    file = MediaFile(file_path=str(media_path), file_name=media_path.name, file_size=1, file_extension=".mkv")
+    db_session.add(file)
+    await db_session.flush()
+    db_session.add(MediaItemFile(item_id=movie.id, media_file_id=file.id))
+    sidecar = folder / sidecar_name
+    original = "<movie><title>Local title</title><thumb>cover.png</thumb></movie>"
+    sidecar.write_text(original)
+    Image.new("RGB", (4, 4), "blue").save(folder / "cover.png")
+    monkeypatch.setenv("FERELIX_METADATA_DIR", str(tmp_path / "metadata"))
+    monkeypatch.setattr(
+        TMDB,
+        "collection",
+        AsyncMock(
+            side_effect=lambda *_: MetadataProposal(
+                "collection",
+                {"title": "New collection", "provider_ids": {"tmdb": "30"}},
+                children=[MetadataProposal("movie", {"title": "Summary", "provider_ids": {"tmdb": "10"}})],
+            )
+        ),
+    )
+    fetch = AsyncMock(return_value={"id": 10, "title": "Remote title", "overview": "New overview"})
+    monkeypatch.setattr(TMDB, "get", fetch)
+    await db_session.commit()
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+
+    for _ in range(2):
+        await refresh_metadata(db_session, collection.id, collection.revision, recursive=True)
+        await db_session.commit()
+        assert await process_metadata_jobs(session_factory=factory) == 1
+        await db_session.refresh(collection)
+        await db_session.refresh(movie)
+        assert movie.title == "Local title"
+        assert movie.overview == "New overview"
+        assert not movie.locked and not movie.locked_fields
+        assert sidecar.read_text() == original
+        if sidecar_name == "movie.nfo":
+            assert not media_path.with_suffix(".nfo").exists()
+    poster = await db_session.scalar(select(Artwork).where(Artwork.item_id == movie.id, Artwork.role == "poster"))
+    assert poster is not None
+    assert engine.artwork_path(poster.path).is_file()
+    assert fetch.await_count == 2

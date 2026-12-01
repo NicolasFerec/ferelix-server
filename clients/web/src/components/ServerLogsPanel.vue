@@ -414,7 +414,7 @@ onBeforeUnmount(() => {
             <div class="mb-2 border-b border-outline pb-2">
               <button
                 type="button"
-                class="rounded px-2 py-1 text-xs font-medium text-primary-200 hover:bg-surface-raised hover:text-white"
+                class="rounded-sm px-2 py-1 text-xs font-medium text-primary-200 hover:bg-surface-raised hover:text-white"
                 @click="toggleAllLevels"
               >
                 {{ areAllLevelsSelected ? $t("logs.clearAll") : $t("logs.selectAll") }}
@@ -423,11 +423,11 @@ onBeforeUnmount(() => {
             <label
               v-for="level in levelOptions"
               :key="level"
-              class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-200 hover:bg-surface-raised"
+              class="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-gray-200 hover:bg-surface-raised"
             >
               <input
                 type="checkbox"
-                class="h-4 w-4 rounded border-gray-600 bg-background text-primary-600 focus:ring-primary-500"
+                class="h-4 w-4 rounded-sm border-gray-600 bg-background text-primary-600 focus:ring-primary-500"
                 :checked="selectedLevels.includes(level)"
                 @change="toggleLevel(level)"
               />
@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
             <div class="mb-2 border-b border-outline pb-2">
               <button
                 type="button"
-                class="rounded px-2 py-1 text-xs font-medium text-primary-200 hover:bg-surface-raised hover:text-white"
+                class="rounded-sm px-2 py-1 text-xs font-medium text-primary-200 hover:bg-surface-raised hover:text-white"
                 @click="toggleAllChannels"
               >
                 {{ areAllChannelsSelected ? $t("logs.clearAll") : $t("logs.selectAll") }}
@@ -475,11 +475,11 @@ onBeforeUnmount(() => {
             <label
               v-for="channel in channelOptions"
               :key="channel"
-              class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-200 hover:bg-surface-raised"
+              class="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-gray-200 hover:bg-surface-raised"
             >
               <input
                 type="checkbox"
-                class="h-4 w-4 rounded border-gray-600 bg-background text-primary-600 focus:ring-primary-500"
+                class="h-4 w-4 rounded-sm border-gray-600 bg-background text-primary-600 focus:ring-primary-500"
                 :checked="selectedChannels.includes(channel)"
                 @change="toggleChannel(channel)"
               />
@@ -508,25 +508,25 @@ onBeforeUnmount(() => {
         <span class="select-none text-right text-gray-600">{{ line.number }}</span>
         <span class="select-none text-gray-500">
           <template v-for="(segment, index) in highlightedSegments(formatLogTimestamp(line.timestamp))" :key="`ts-${line.number}-${index}`">
-            <mark v-if="segment.highlighted" class="rounded bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
+            <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
             <template v-else>{{ segment.text }}</template>
           </template>
         </span>
         <span class="select-none text-gray-500">
           <template v-for="(segment, index) in highlightedSegments(line.channel || 'server')" :key="`ch-${line.number}-${index}`">
-            <mark v-if="segment.highlighted" class="rounded bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
+            <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
             <template v-else>{{ segment.text }}</template>
           </template>
         </span>
         <span class="select-none" :class="levelClass(line.level)">
           <template v-for="(segment, index) in highlightedSegments(line.level)" :key="`lv-${line.number}-${index}`">
-            <mark v-if="segment.highlighted" class="rounded bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
+            <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
             <template v-else>{{ segment.text }}</template>
           </template>
         </span>
         <span :class="levelClass(line.level)">
           <template v-for="(segment, index) in highlightedSegments(logMessage(line))" :key="`msg-${line.number}-${index}`">
-            <mark v-if="segment.highlighted" class="rounded bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
+            <mark v-if="segment.highlighted" class="rounded-sm bg-yellow-300 px-0.5 text-gray-950">{{ segment.text }}</mark>
             <template v-else>{{ segment.text }}</template>
           </template>
         </span>
@@ -536,7 +536,7 @@ onBeforeUnmount(() => {
     <label class="mt-2 flex w-max items-center gap-2 text-sm text-gray-400">
       <input
         type="checkbox"
-        class="h-4 w-4 rounded border-gray-600 bg-background text-primary-600 focus:ring-primary-500"
+        class="h-4 w-4 rounded-sm border-gray-600 bg-background text-primary-600 focus:ring-primary-500"
         :checked="autoscroll"
         @change="setAutoscroll(($event.target as HTMLInputElement).checked)"
       />

@@ -179,7 +179,7 @@ const formatChannels = (channels: number): string => {
   right: 20px;
   width: 320px;
   background: rgba(0, 0, 0, 0.9);
-  border-radius: 8px;
+  border-radius: var(--ui-radius);
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: white;
   font-size: 12px;
@@ -207,7 +207,7 @@ const formatChannels = (channels: number): string => {
   color: rgba(255, 255, 255, 0.7);
   cursor: pointer;
   padding: 4px;
-  border-radius: 4px;
+  border-radius: var(--ui-radius);
   transition: all 0.2s ease;
 }
 
@@ -293,7 +293,7 @@ const formatChannels = (channels: number): string => {
 
 .info-panel-content::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.3);
-  border-radius: 2px;
+  border-radius: var(--ui-radius);
 }
 
 .info-panel-content::-webkit-scrollbar-thumb:hover {

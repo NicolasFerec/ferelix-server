@@ -4,11 +4,12 @@ import asyncio
 import hashlib
 import logging
 from collections import Counter
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import false, func, or_, select, update
 
 from app.database import async_session_maker
 from app.models.library import Library
@@ -16,7 +17,7 @@ from app.models.media_file import MediaFile
 from app.models.metadata import Artwork, MediaItem, MediaItemFile, MetadataJob
 
 from .enrichment import _fetch
-from .files import artwork_path, export_nfo, metadata_directory, store_artwork
+from .files import artwork_path, export_managed_nfo, metadata_directory, store_artwork
 from .http import CachedHTTP, download, utcnow
 from .merge import _save_artwork, _save_children, _save_collection, _save_proposal
 from .providers import TMDB, AniDB
@@ -69,6 +70,7 @@ async def _one_artwork(source: str, path: Path | None, http: CachedHTTP | None) 
 async def _prepare_artwork(
     proposal: MetadataProposal, path: Path | None, http: CachedHTTP | None = None
 ) -> dict[str, tuple[str, str, str]]:
+    path = proposal.artwork_base or path
     results = {}
     for role, source in proposal.artwork.items():
         try:
@@ -85,9 +87,20 @@ async def _prepare_artwork(
     return results
 
 
-async def _claim(
-    session_factory: Any,
-) -> tuple[int, MediaItem, Library | None, Path | None, dict, list[int], str] | None:
+@dataclass
+class ClaimedMetadata:
+    id: int
+    item: MediaItem
+    source: MediaItem
+    library: Library | None
+    path: Path | None
+    child_files: dict[tuple[int, int], Path]
+    absolute_numbers: list[int]
+    mode: str
+    recursive: bool | None
+
+
+async def _claim(session_factory: Any) -> ClaimedMetadata | None:
     async with session_factory() as session:
         now = utcnow()
         stale = (
@@ -123,25 +136,33 @@ async def _claim(
             job.status = "cancelled"
             await session.commit()
             return None
+        source = item
+        if job.mode != "export" and item.kind in {"season", "episode"} and item.series_id is not None:
+            series = await session.get(MediaItem, item.series_id)
+            if series is None:
+                job.status, job.error = "failed", "Containing series is unavailable"
+                await session.commit()
+                return None
+            source = series
         library = await session.get(Library, item.metadata_library_id) if item.metadata_library_id else None
         file = await session.scalar(
             select(MediaFile)
             .join(MediaItemFile, MediaItemFile.media_file_id == MediaFile.id)
-            .where(MediaItemFile.item_id == item.id)
+            .where(MediaItemFile.item_id == source.id)
             .limit(1)
         )
         path = Path(file.file_path) if file else None
-        if path is None and item.kind == "series":
-            raw_path = (item.provider_data or {}).get("directory")
+        if path is None and source.kind == "series":
+            raw_path = (source.provider_data or {}).get("directory")
             path = Path(raw_path) if raw_path else None
         child_files = {}
         absolute_numbers = []
-        if item.kind == "series":
+        if source.kind == "series":
             rows = await session.execute(
                 select(MediaItem, MediaFile.file_path)
                 .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
                 .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
-                .where(MediaItem.series_id == item.id)
+                .where(MediaItem.series_id == source.id)
             )
             for child, file_path in rows:
                 if child.season_number is not None and child.episode_number is not None:
@@ -149,7 +170,9 @@ async def _claim(
                 elif isinstance((child.provider_data or {}).get("absolute_number"), int):
                     absolute_numbers.append(child.provider_data["absolute_number"])
         await session.commit()
-        return job.id, item, library, path, child_files, absolute_numbers, job.mode
+        return ClaimedMetadata(
+            job.id, item, source, library, path, child_files, absolute_numbers, job.mode, job.recursive
+        )
 
 
 async def process_metadata_jobs(
@@ -164,21 +187,14 @@ async def process_metadata_jobs(
             claimed = await _claim(session_factory)
             if not claimed:
                 break
-            job_id, item, library, path, child_files, absolute_numbers, mode = claimed
+            job_id, item, library = claimed.id, claimed.item, claimed.library
             try:
-                if mode == "export":
-                    await _finish_export(job_id, item, session_factory)
+                if claimed.mode == "export":
+                    await _finish_export(job_id, item, session_factory, recursive=claimed.recursive is not False)
                     completed += 1
                     continue
                 async with asyncio.timeout(120):
-                    proposal = (
-                        MetadataProposal(item.kind)
-                        if item.locked
-                        and (item.kind not in {"series", "collection"} or "order" in (item.locked_fields or []))
-                        else await _fetch(
-                            item, library, path, http or CachedHTTP(session_factory), child_files, absolute_numbers
-                        )
-                    )
+                    proposal = await _fetch_claimed(claimed, http or CachedHTTP(session_factory), session_factory)
                     proposal.artwork = {
                         role: source
                         for role, source in proposal.artwork.items()
@@ -186,16 +202,16 @@ async def process_metadata_jobs(
                     }
                 try:
                     async with asyncio.timeout(60):
-                        assets = await _prepare_artwork(proposal, path, http or CachedHTTP(session_factory))
+                        assets = await _prepare_artwork(proposal, claimed.path, http or CachedHTTP(session_factory))
                 except TimeoutError:
                     proposal.artwork_errors.append("Artwork download deadline reached; remaining images will retry")
                     assets = proposal.prepared_artwork
-                await _apply_downloaded(session_factory, job_id, item, library, proposal, assets)
+                await _apply_downloaded(session_factory, job_id, item, library, proposal, assets, source=claimed.source)
                 if library and library.metadata_export_nfo:
                     if proposal.artwork_errors:
-                        await export_metadata_nfo(item.id, session_factory)
+                        await export_metadata_nfo(item.id, session_factory, recursive=claimed.recursive is not False)
                     else:
-                        await _finish_export(job_id, item, session_factory)
+                        await _finish_export(job_id, item, session_factory, recursive=claimed.recursive is not False)
                 completed += int(not proposal.artwork_errors)
             except (
                 ProviderUnavailable,
@@ -212,6 +228,83 @@ async def process_metadata_jobs(
     return completed
 
 
+async def _fetch_collection_members(
+    collection: MetadataProposal, item: MediaItem, library: Library | None, http: CachedHTTP, session_factory: Any
+) -> list[MetadataProposal]:
+    identifiers = [child.fields["provider_ids"]["tmdb"] for child in collection.children]
+    if not identifiers:
+        return []
+    local_movies: dict[str, tuple[MediaItem, Path]] = {}
+    async with session_factory() as session:
+        rows = await session.execute(
+            select(MediaItem, MediaFile.file_path)
+            .join(MediaItemFile, MediaItemFile.item_id == MediaItem.id)
+            .join(MediaFile, MediaFile.id == MediaItemFile.media_file_id)
+            .where(
+                MediaItem.kind == "movie",
+                MediaItem.metadata_library_id == item.metadata_library_id,
+                MediaItem.provider_ids["tmdb"].as_string().in_(identifiers),
+                MediaFile.deleted_at.is_(None),
+            )
+            .order_by(MediaItem.id, MediaItemFile.position, MediaFile.id)
+        )
+        for movie, file_path in rows:
+            local_movies.setdefault(movie.provider_ids["tmdb"], (movie, Path(file_path)))
+    provider = TMDB(http)
+    members = []
+    for identifier in identifiers:
+        if identifier in local_movies:
+            movie, path = local_movies[identifier]
+            member = await _fetch(movie, library, path, http, include_collection=False)
+            member.artwork_base = path
+            provider_ids = member.fields.setdefault("provider_ids", {})
+            if provider_ids.setdefault("tmdb", identifier) != identifier:
+                raise IdentificationRequired("Local NFO identity conflicts with the collection member")
+        else:
+            member = await provider.fetch(identifier, "movie", item.metadata_locale, include_collection=False)
+        members.append(member)
+    return members
+
+
+async def _fetch_claimed(claimed: ClaimedMetadata, http: CachedHTTP, session_factory: Any) -> MetadataProposal:
+    item, source = claimed.item, claimed.source
+    if item.locked and (
+        item.kind not in {"series", "season", "collection"}
+        or claimed.recursive is False
+        or "order" in (item.locked_fields or [])
+    ):
+        return MetadataProposal(item.kind)
+    proposal = await _fetch(source, claimed.library, claimed.path, http, claimed.child_files, claimed.absolute_numbers)
+    if item.id != source.id:
+        seasons = [child for child in proposal.children if child.fields.get("season_number") == item.season_number]
+        if len(seasons) != 1:
+            raise IdentificationRequired("Provider did not return this season")
+        if item.kind == "season":
+            seasons[0].absolute_placements = proposal.absolute_placements
+            proposal = seasons[0]
+        else:
+            episodes = [
+                child for child in seasons[0].children if child.fields.get("episode_number") == item.episode_number
+            ]
+            if len(episodes) != 1:
+                raise IdentificationRequired("Provider did not return this episode")
+            proposal = episodes[0]
+        previous = item.provider_ids or {}
+        if any(
+            previous[key] != value for key, value in proposal.fields.get("provider_ids", {}).items() if key in previous
+        ):
+            raise IdentificationRequired("The provider identity conflicts with the selected item")
+    if claimed.recursive is True and item.kind == "collection" and "order" not in (item.locked_fields or []):
+        proposal.children = await _fetch_collection_members(proposal, item, claimed.library, http, session_factory)
+    if claimed.recursive is False:
+        proposal.children = []
+        proposal.collection = None
+        if item.kind in {"series", "season", "collection"}:
+            proposal.hierarchy_complete = False
+            proposal.order_confirmed = False
+    return proposal
+
+
 async def _apply_downloaded(
     session_factory: Any,
     job_id: int,
@@ -219,11 +312,17 @@ async def _apply_downloaded(
     library: Library | None,
     proposal: MetadataProposal,
     assets: dict[str, tuple[str, str, str]],
+    *,
+    source: MediaItem,
 ) -> None:
     async with session_factory() as session:
         current = await session.get(MediaItem, item.id)
         if current is None or current.revision != item.revision or current.generation != item.generation:
             raise MetadataConflict("Item changed while metadata was downloading")
+        if source.id != item.id:
+            series = await session.get(MediaItem, source.id, with_for_update=True)
+            if series is None or series.revision != source.revision or series.generation != source.generation:
+                raise MetadataConflict("Containing series changed while metadata was downloading")
         job = await session.get(MetadataJob, job_id)
         mode = getattr(job, "mode", "unlocked")
         await _save_proposal(session, current, proposal, item.generation, item.revision, mode)
@@ -231,19 +330,25 @@ async def _apply_downloaded(
             current.metadata_status = "ready"
         if "order" not in (current.locked_fields or []) and proposal.children:
             if current.kind == "collection":
-                await _save_collection(session, current, proposal, mode)
+                await _save_collection(session, current, proposal, mode, refresh_members=bool(job and job.recursive))
             else:
                 placeholders = list(
                     await session.scalars(
                         select(MediaItem).where(
-                            MediaItem.series_id == current.id,
+                            MediaItem.series_id == (current.series_id or current.id),
                             MediaItem.season_number.is_(None),
                             MediaItem.kind == "episode",
                         )
                     )
                 )
                 await _save_children(
-                    session, current, proposal, current.id, mode, placeholders, proposal.absolute_placements
+                    session,
+                    current,
+                    proposal,
+                    current.series_id or current.id,
+                    mode,
+                    placeholders,
+                    proposal.absolute_placements,
                 )
         if "order" not in (current.locked_fields or []) and proposal.collection:
             await _save_collection(session, current, proposal.collection, mode)
@@ -260,9 +365,9 @@ async def _apply_downloaded(
         await session.commit()
 
 
-async def _finish_export(job_id: int, snapshot: MediaItem, session_factory: Any) -> None:
+async def _finish_export(job_id: int, snapshot: MediaItem, session_factory: Any, *, recursive: bool = True) -> None:
     async with asyncio.timeout(60):
-        await export_metadata_nfo(snapshot.id, session_factory)
+        await export_metadata_nfo(snapshot.id, session_factory, recursive=recursive)
     async with session_factory() as session:
         job = await session.get(MetadataJob, job_id)
         current = await session.get(MediaItem, snapshot.id)
@@ -272,7 +377,9 @@ async def _finish_export(job_id: int, snapshot: MediaItem, session_factory: Any)
             await session.commit()
 
 
-async def export_metadata_nfo(item_id: int, session_factory: Any = async_session_maker) -> int:
+async def export_metadata_nfo(
+    item_id: int, session_factory: Any = async_session_maker, *, recursive: bool = True
+) -> int:
     """Export configured local sidecars, including child episodes, without a database write transaction."""
     writes: list[tuple[MediaItem, Path]] = []
     images: dict[int, dict[str, str]] = {}
@@ -286,7 +393,12 @@ async def export_metadata_nfo(item_id: int, session_factory: Any = async_session
         nodes = list(
             await session.scalars(
                 select(MediaItem).where(
-                    or_(MediaItem.id == item_id, MediaItem.series_id == item_id, MediaItem.parent_id == item_id)
+                    or_(
+                        MediaItem.id == item_id,
+                        MediaItem.series_id == item_id,
+                        MediaItem.parent_id == item_id,
+                        MediaItem.collection_id == item_id if item.kind == "collection" and recursive else false(),
+                    )
                 )
             )
         )
@@ -324,9 +436,11 @@ async def export_metadata_nfo(item_id: int, session_factory: Any = async_session
                     writes.append((node, paths[episode.id].parent / "season.nfo"))
     counts = Counter(path for _, path in writes)
     unique_writes = [(node, path) for node, path in writes if counts[path] == 1]
+    written = 0
     for node, path in unique_writes:
-        await asyncio.to_thread(export_nfo, node, path, images.get(node.id))
-    return len(unique_writes)
+        if recursive or node.id == item_id:
+            written += await asyncio.to_thread(export_managed_nfo, node, path, images.get(node.id))
+    return written
 
 
 async def _record_failure(session_factory: Any, job_id: int, snapshot: MediaItem, error: Exception) -> None:

@@ -199,7 +199,9 @@ async def _save_artwork(
         art.language = None
 
 
-async def _save_collection(session: AsyncSession, owner: MediaItem, proposal: MetadataProposal, mode: str) -> None:
+async def _save_collection(
+    session: AsyncSession, owner: MediaItem, proposal: MetadataProposal, mode: str, *, refresh_members: bool = False
+) -> None:
     identifier = proposal.fields["provider_ids"]["tmdb"]
     existing = list(
         await session.scalars(
@@ -251,8 +253,9 @@ async def _save_collection(session: AsyncSession, owner: MediaItem, proposal: Me
             existing.append(movie)
         if "order" not in (movie.locked_fields or []) or any(row.collection_id == collection.id for row in matches):
             movie.collection_id = collection.id
-        await _save_proposal(session, movie, child, movie.generation, movie.revision, "missing")
-        await _save_artwork(session, movie, child.prepared_artwork, "missing")
+        member_mode = mode if refresh_members else "missing"
+        await _save_proposal(session, movie, child, movie.generation, movie.revision, member_mode)
+        await _save_artwork(session, movie, child.prepared_artwork, member_mode)
 
 
 async def _merge_collection_movie(session: AsyncSession, movie: MediaItem, duplicate: MediaItem, owner_id: int) -> None:

@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { type ItemCard, type ItemDetail, items, type MediaFile, media } from "@/api/client";
 import ItemCardView from "@/components/ItemCard.vue";
 import PlaybackTrackOptions, { type TrackSelection } from "@/components/PlaybackTrackOptions.vue";
+import ItemMetadataActions from "@/components/ItemMetadataActions.vue";
 import MenuBar from "@/components/MenuBar.vue";
 import WatchlistButton from "@/components/WatchlistButton.vue";
 import WatchStateMenu from "@/components/WatchStateMenu.vue";
@@ -22,6 +23,7 @@ const loading=ref(true);
 const error=ref("");
 const revision=ref(0);
 const editing=ref(false);
+const associating=ref(false);
 const seasons=ref<ItemCard[]>([]);
 const seasonsMore=ref(false);
 const seasonsLoading=ref(false);
@@ -29,6 +31,7 @@ const seasonsError=ref("");
 const selectedSeason=ref<number|null>(null);
 const deepSeason=ref<ItemCard|null>(null);
 const displaySeasons=computed(()=>deepSeason.value && !seasons.value.some(season=>season.id===deepSeason.value?.id) ? [...seasons.value,deepSeason.value] : seasons.value);
+const activeSeason = computed(() => displaySeasons.value.find(season => season.id === selectedSeason.value));
 let seasonSelectionRevision=0;
 const children=ref<ItemCard[]>([]);
 const childrenLoading=ref(false);
@@ -84,7 +87,7 @@ async function selectSeasonFromQuery(signal:AbortSignal){
   selectedSeason.value=chosen?.id ?? seasons.value.find(season=>(season.season_number||0)>0)?.id ?? seasons.value[0]?.id ?? null;
 }
 async function openAssociatedItem(itemId:number){
-  editing.value=false;
+  associating.value=false;
   await router.replace({name:"item-detail",params:{id:itemId},query:route.query.returnTo ? {returnTo:route.query.returnTo} : {}});
 }
 async function loadSeasons(append=false){
@@ -105,7 +108,7 @@ watch([()=>route.params.id,revision],async(_,__ ,onCleanup)=>{
   const controller=new AbortController();itemRequest=controller;onCleanup(()=>controller.abort());
   const changedItem=item.value?.id!==Number(route.params.id);
   loading.value=changedItem;error.value="";continuation.value=null;continuationError.value="";
-  if(changedItem){editing.value=false;selectedSeason.value=null;deepSeason.value=null;seasons.value=[];seasonsMore.value=false;}
+  if(changedItem){editing.value=false;associating.value=false;selectedSeason.value=null;deepSeason.value=null;seasons.value=[];seasonsMore.value=false;}
   try{
     const result=await items.get(Number(route.params.id),controller.signal);controller.signal.throwIfAborted();item.value=result;
     if(result.kind==="series") await loadSeasons();
@@ -160,7 +163,10 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
                   <RouterLink v-if="playable" :to="playLocation" class="button-primary"><svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l11-7z"/></svg>{{ $t(playable.resume_active ? 'mediaDetail.resume' : item.kind==='series' || item.kind==='season' ? 'items.continue' : 'mediaDetail.play') }}</RouterLink>
                   <WatchlistButton v-if="item.playable_file_id" :media-id="item.playable_file_id" :in-watchlist="item.in_watchlist" @updated="item.in_watchlist=$event" />
                   <WatchStateMenu direct :item-id="item.id" :kind="item.kind" :watched="item.watched" :state-revision="item.state_revision" @changed="revision++" />
-                  <button v-if="isAdmin" type="button" class="button-secondary" @click="editing=true">{{ $t('metadata.edit') }}</button>
+                  <button v-if="isAdmin" type="button" class="button-icon" :aria-label="$t('metadata.edit')" :title="$t('metadata.edit')" @click="editing=true">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" /></svg>
+                  </button>
+                  <ItemMetadataActions v-if="isAdmin" :key="item.id" :item="item" @associate="associating=true" @queued="revision++" />
                 </div>
                 <details v-if="playableFileId" class="max-w-2xl" @toggle="tracksRequested ||= ($event.currentTarget as HTMLDetailsElement).open">
                   <summary class="w-fit cursor-pointer rounded-sm py-2 text-sm text-muted hover:text-white">{{ $t('items.playbackOptions') }}</summary>
@@ -185,6 +191,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
           <nav v-if="item.kind==='series'" class="mb-6 flex flex-wrap items-center gap-2" :aria-label="$t('items.seasons')">
             <RouterLink v-for="season in displaySeasons" :key="season.id" :to="{query:{...route.query,season:String(season.id),page:undefined}}" class="rounded-sm px-4 py-2 text-sm" :class="selectedSeason===season.id ? 'bg-white/10 text-white' : 'text-muted hover:text-white'" :aria-current="selectedSeason===season.id ? 'page' : undefined">{{ season.title || $t('items.seasonNumber',{number:season.season_number}) }}</RouterLink>
             <button v-if="seasonsMore" type="button" :disabled="seasonsLoading" class="button-secondary" @click="loadSeasons(true)">{{ $t('items.moreSeasons') }}</button>
+            <ItemMetadataActions v-if="isAdmin && activeSeason" :key="activeSeason.id" :item="activeSeason" @queued="revision++" />
           </nav>
           <p v-if="seasonsError || childrenError" role="alert" class="form-error">{{ seasonsError || childrenError }}<button type="button" class="ml-3 underline" @click="revision++">{{ $t('common.retry') }}</button></p>
           <p v-else-if="childrenLoading" role="status" class="empty-state">{{ $t('common.loading') }}</p>
@@ -196,6 +203,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
 
       </template>
     </main>
-    <MetadataEditor v-if="editing && isAdmin && item" :key="item.id" :item-id="item.id" @close="editing=false" @saved="revision++" @associated="openAssociatedItem" />
+    <MetadataEditor v-if="editing && isAdmin && item" :key="item.id" :item-id="item.id" @close="editing=false" @saved="revision++" />
+    <MetadataEditor v-if="associating && isAdmin && item" :key="`association-${item.id}`" :item-id="item.id" association @close="associating=false" @saved="revision++" @associated="openAssociatedItem" />
   </div>
 </template>

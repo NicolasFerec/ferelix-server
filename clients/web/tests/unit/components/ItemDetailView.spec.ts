@@ -135,7 +135,7 @@ it("uses the physical continuation position in the play link", async () => {
 it("keeps the editor mounted while refreshing the detail after a save", async () => {
     access.admin = true;
     const { view } = await open();
-    const edit = view.findAll("button").find((button) => button.text() === "metadata.edit");
+    const edit = view.findAll("button").find((button) => button.attributes("aria-label") === "metadata.edit");
     if (!edit) throw new Error("Editor button missing");
     await edit.trigger("click");
     await flushPromises();

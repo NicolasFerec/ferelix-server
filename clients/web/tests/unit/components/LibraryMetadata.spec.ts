@@ -8,7 +8,7 @@ beforeEach(() => vi.resetAllMocks());
 it("saves per-library metadata settings with the library configuration", async () => {
     vi.mocked(libraries.createLibrary).mockResolvedValue({ id: 1 } as never);
     const view = mount(LibraryForm, {
-        global: { stubs: { ModalDialog: { template: "<div><slot/></div>" }, DirectoryBrowser: true } },
+        global: { stubs: { ModalDialog: { template: "<div><slot/><slot name='footer'/></div>" }, DirectoryBrowser: true } },
     });
     await view.get("#library-name").setValue(" Anime ");
     await view.get("#library-path").setValue("/media/anime");

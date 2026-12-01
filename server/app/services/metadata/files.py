@@ -185,6 +185,15 @@ def export_nfo(item: Any, path: Path, artwork: dict[str, str] | None = None) -> 
     atomic_write(path, ET.tostring(root, encoding="utf-8", xml_declaration=True))
 
 
+def export_managed_nfo(item: Any, path: Path, artwork: dict[str, str] | None = None) -> bool:
+    """Keep external sidecars intact, including a movie.nfo used as a fallback."""
+    existing = find_nfo(path, "movie") if item.kind == "movie" else path if path.is_file() else None
+    if existing is not None and not read_nfo(existing, item.kind, item.metadata_locale).internal_export:
+        return False
+    export_nfo(item, path, artwork)
+    return True
+
+
 def metadata_directory() -> Path:
     return Path(os.environ.get("FERELIX_METADATA_DIR", "./metadata")).resolve()
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, type Ref, reactive, ref } from "vue";
+import { computed, onMounted, type Ref, reactive, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { dashboardUsers, getAccessToken, type User, type UserCreate, type UserUpdate } from "@/api/client";
 import { useToast } from "@/composables/useToast";
@@ -8,6 +8,8 @@ import PasswordField from "./auth/PasswordField.vue";
 import DashboardTable from "./DashboardTable.vue";
 import ImageUploadEditor from "./ImageUploadEditor.vue";
 import ModalDialog from "./ModalDialog.vue";
+
+const modalFormId = useId();
 
 type UserRole = "reader" | "admin";
 
@@ -392,22 +394,8 @@ onMounted(async () => {
     </DashboardTable>
 
     <teleport to="body">
-      <ModalDialog v-if="isModalOpen" :label="modalTitle" @close="closeModal">
-        <form class="w-full max-w-xl surface-panel p-5 sm:p-6 shadow-2xl" @submit.prevent="submitForm">
-          <div class="flex items-start justify-between gap-4">
-            <h2 class="text-xl font-semibold text-white">{{ modalTitle }}</h2>
-            <button
-              type="button"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-300 transition-colors hover:bg-surface-raised hover:text-white"
-              :aria-label="t('common.cancel')"
-              @click="closeModal"
-            >
-              <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-
+      <ModalDialog v-if="isModalOpen" :label="modalTitle" width="md" :busy="saving" @close="closeModal">
+        <form :id="modalFormId" @submit.prevent="submitForm">
           <div v-if="error" role="alert" class="mt-4 rounded-md border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-200">
             {{ error }}
           </div>
@@ -476,29 +464,29 @@ onMounted(async () => {
               <input
                 v-model="form.is_active"
                 type="checkbox"
-                class="h-4 w-4 rounded border-gray-600 bg-background text-primary-600 focus:ring-primary-500"
+                class="h-4 w-4 rounded-sm border-gray-600 bg-background text-primary-600 focus:ring-primary-500"
               />
               {{ form.is_active ? t("users.active") : t("users.inactive") }}
             </label>
           </div>
-
-          <div class="mt-6 flex justify-end gap-3">
-            <button
-              type="button"
-              class="rounded-md bg-surface-raised px-4 py-2 font-medium text-gray-100 transition-colors hover:bg-gray-600"
-              @click="closeModal"
-            >
-              {{ t("common.cancel") }}
-            </button>
-            <button
-              type="submit"
-              class="rounded-md bg-primary-600 px-4 py-2 font-semibold text-white transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60"
-              :disabled="saving"
-            >
-              {{ saving ? t("users.saving") : modalAction }}
-            </button>
-          </div>
         </form>
+        <template #footer>
+          <button
+            type="button"
+            class="button-secondary"
+            @click="closeModal"
+          >
+            {{ t("common.cancel") }}
+          </button>
+          <button
+            type="submit"
+            :form="modalFormId"
+            class="button-primary"
+            :disabled="saving"
+          >
+            {{ saving ? t("users.saving") : modalAction }}
+          </button>
+        </template>
       </ModalDialog>
     </teleport>
   </section>

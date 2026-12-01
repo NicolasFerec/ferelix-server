@@ -100,7 +100,7 @@ function selectOption(value: DropdownValue): void {
   align-items: center;
   gap: 0.25rem;
   border: 1px solid transparent;
-  border-radius: 0.375rem;
+  border-radius: var(--ui-radius);
   color: rgb(209 213 219);
   padding: 0.125rem 0.35rem;
   text-align: left;
@@ -140,7 +140,7 @@ function selectOption(value: DropdownValue): void {
   width: max-content;
   overflow-x: hidden;
   overflow-y: auto;
-  border-radius: 0.25rem;
+  border-radius: var(--ui-radius);
   border: 1px solid rgb(55 65 81);
   background-color: rgb(17 24 39);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);

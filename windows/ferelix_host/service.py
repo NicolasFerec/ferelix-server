@@ -101,6 +101,14 @@ class Service(win32serviceutil.ServiceFramework):
 
     def serve_client(self, pipe):
         code = host.read_byte(pipe, 2)[0]
+        if code == 3:
+            try:
+                stamp = (host.DATA / "admin-notice").stat().st_mtime_ns
+            except OSError:
+                stamp = 0
+            win32file.WriteFile(pipe, f"{stamp}\n".encode())
+            host.read_byte(pipe, 2)
+            return
         if code:
             if code not in (1, 2) or not administrator(pipe):
                 return

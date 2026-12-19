@@ -7,6 +7,7 @@ readme = "README.md"
 requires-python = ">=3.15.3,<3.16"
 dependencies = [
     "fastapi[standard]",
+    "httpx>=0.28",
     "uvicorn[standard]",
     "watchfiles",
     "sqlalchemy[asyncio]>=2.1.6",
@@ -38,7 +39,6 @@ dev = [
     "pytest-asyncio>=0.24",
     "pytest-cov>=6.0",
     "pytest-mock>=3.14",
-    "httpx>=0.28",
     "prek==0.4.3",
 ]
 

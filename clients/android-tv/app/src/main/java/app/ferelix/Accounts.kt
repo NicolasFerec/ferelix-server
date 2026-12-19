@@ -468,7 +468,7 @@ fun PasswordLogin(server: String, back: () -> Unit, connected: (Api) -> Unit) {
     var name by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<Int?>(null) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.width(420.dp).verticalScroll(rememberScrollState()),
@@ -484,7 +484,7 @@ fun PasswordLogin(server: String, back: () -> Unit, connected: (Api) -> Unit) {
                 modifier = Modifier.fillMaxWidth().initialFocus().remoteInput(),
             )
             Secret(password, Modifier.focusProperties { down = submit }) { password = it }
-            if (failed) Text(tr(R.string.error))
+            message?.let { Text(tr(it)) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CatalogueButton(
                     tr(R.string.connect),
@@ -511,8 +511,10 @@ fun PasswordLogin(server: String, back: () -> Unit, connected: (Api) -> Unit) {
                                 connected(api)
                             } catch (e: CancellationException) {
                                 throw e
+                            } catch (e: HttpFailure) {
+                                message = if (e.status == 428) R.string.finish_on_web else R.string.error
                             } catch (_: Exception) {
-                                failed = true
+                                message = R.string.error
                             } finally {
                                 busy = false
                             }
@@ -520,6 +522,30 @@ fun PasswordLogin(server: String, back: () -> Unit, connected: (Api) -> Unit) {
                     }
                 }
                 CatalogueButton(tr(R.string.cancel), onClick = back)
+            }
+            CatalogueButton(tr(R.string.forgot_password)) {
+                if (!busy) {
+                    if (name.isBlank()) {
+                        message = R.string.enter_username
+                    } else {
+                        busy = true
+                        scope.launch {
+                            try {
+                                Api(context, normalizeServer(server)).publicPost(
+                                    "auth/forgot-password",
+                                    json("username" to name.trim()),
+                                )
+                                message = R.string.recovery_sent
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                message = R.string.error
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                }
             }
         }
     }

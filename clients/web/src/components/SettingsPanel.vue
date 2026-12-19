@@ -14,6 +14,7 @@ import ImageStorage from "./ImageStorage.vue";
 import ManagerSettings from "./ManagerSettings.vue";
 import RemoteAccess from "./RemoteAccess.vue";
 import StorageOverview from "./StorageOverview.vue";
+import UnraidNotifications from "./UnraidNotifications.vue";
 import WindowsUpdates from "./WindowsUpdates.vue";
 
 const props = defineProps<{ section?: "settings" | "playback" | "transcoding"; target?: string }>();
@@ -475,6 +476,7 @@ onMounted(() => {
                     {{ saving ? $t("settings.saving") : $t("common.save") }}
                 </button>
             </div>
+            <UnraidNotifications v-if="!section || section === 'settings'" />
             <WindowsUpdates v-if="!section || section === 'settings'" />
             <RemoteAccess v-if="!section || section === 'settings'" />
             <ManagerSettings v-if="!section || section === 'settings'" />

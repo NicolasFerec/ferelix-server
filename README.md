@@ -4,6 +4,8 @@ Ferelix is a self-hosted media server, similar to Plex or Jellyfin. It allows yo
 
 For native server installation, see the [Linux DEB and RPM guide](linux/README.md) or the [Windows installer guide](windows/README.md).
 
+See [account recovery](docs/account-recovery.md) for temporary passwords, desktop and Unraid notifications, and local administrator recovery.
+
 ## Architecture
 
 Ferelix is organized into three main subprojects:

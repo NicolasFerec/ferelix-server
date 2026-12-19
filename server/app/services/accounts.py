@@ -1,6 +1,6 @@
 """Shared account invariants for self-service and administrator mutations."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select, update
@@ -11,19 +11,18 @@ from app.models import RefreshToken, User
 
 
 async def ensure_identity_available(
-    session: AsyncSession, *, username: str | None = None, email: str | None = None, exclude_user_id: int | None = None
+    session: AsyncSession, *, username: str, exclude_user_id: int | None = None
 ) -> None:
-    for field, value in (("username", username), ("email", email)):
-        if not value or not value.strip():
-            continue
-        column = User.username_normalized if field == "username" else User.email_normalized
-        query = select(User.id).where(column == value.strip().casefold())
-        if exclude_user_id is not None:
-            query = query.where(User.id != exclude_user_id)
-        with session.no_autoflush:
-            existing_id = await session.scalar(query)
-        if existing_id is not None:
-            raise HTTPException(status_code=400, detail=f"{field.capitalize()} already in use")
+    query = select(User.id).where(User.username_normalized == username.strip().casefold())
+    if exclude_user_id is not None:
+        query = query.where(User.id != exclude_user_id)
+    with session.no_autoflush:
+        if await session.scalar(query) is not None:
+            raise HTTPException(400, "Username already in use")
+
+
+def temporary_expiry() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=24)
 
 
 async def commit_account_changes(session: AsyncSession) -> None:
@@ -32,7 +31,7 @@ async def commit_account_changes(session: AsyncSession) -> None:
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
-        raise HTTPException(status_code=409, detail="Username or email already in use") from exc
+        raise HTTPException(status_code=409, detail="Username already in use") from exc
 
 
 async def flush_account_changes(session: AsyncSession) -> None:
@@ -41,7 +40,7 @@ async def flush_account_changes(session: AsyncSession) -> None:
         await session.flush()
     except IntegrityError as exc:
         await session.rollback()
-        raise HTTPException(status_code=409, detail="Username or email already in use") from exc
+        raise HTTPException(status_code=409, detail="Username already in use") from exc
 
 
 async def change_password(
@@ -51,6 +50,8 @@ async def change_password(
     *,
     current_password: str | None = None,
     require_current: bool = False,
+    temporary: bool = False,
+    recovery_id: str | None = None,
 ) -> None:
     if require_current:
         if current_password is None:
@@ -62,11 +63,16 @@ async def change_password(
 
     # Compare-and-swap makes concurrent changes based on an old credential fail.
     # Every existing access/refresh/media token is tied to this version.
+    conditions = [User.id == user.id, User.credentials_version == user.credentials_version]
+    if recovery_id:
+        conditions.append(User.recovery_id == recovery_id)
     version = await session.scalar(
         update(User)
-        .where(User.id == user.id, User.credentials_version == user.credentials_version)
+        .where(*conditions)
         .values(
             password=password,
+            temporary_until=temporary_expiry() if temporary else None,
+            recovery_id=None,
             credentials_version=User.credentials_version + 1,
             updated_at=datetime.now(UTC).replace(tzinfo=None),
         )

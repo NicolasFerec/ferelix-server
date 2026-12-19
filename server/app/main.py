@@ -26,6 +26,7 @@ from app.routers.v1 import (
     reader,
     remote,
     streaming,
+    unraid,
     users,
     viewing,
 )
@@ -144,6 +145,7 @@ app.include_router(streaming.router)
 app.include_router(dashboard.router)
 app.include_router(reader.router)
 app.include_router(remote.router)
+app.include_router(unraid.router)
 app.include_router(viewing.router)
 app.include_router(items.router)
 app.include_router(metadata.router)

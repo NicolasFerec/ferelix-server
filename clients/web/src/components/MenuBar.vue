@@ -8,6 +8,7 @@ import { useUser } from "@/composables/useUser";
 import { useWatchlistArrivals } from "@/composables/useWatchlistArrivals";
 import {viewer} from "@/services/accounts";
 import ActivityIndicator from "./ActivityIndicator.vue";
+import AdminNotifications from "./AdminNotifications.vue";
 import ModalDialog from "./ModalDialog.vue";
 
 const route = useRoute();
@@ -67,6 +68,7 @@ watch(() => route.fullPath, () => closeMenus());
       </nav>
       <div class="ml-auto flex min-w-0 items-center gap-1 sm:gap-3 md:ml-0 md:grow md:shrink-0">
         <InlineSearch class="md:mr-auto md:shrink-0" />
+        <AdminNotifications v-if="isAdmin" :key="user?.id" />
         <ActivityIndicator v-if="isAdmin" />
         <RouterLink v-if="isAdmin" to="/dashboard" :title="$t('common.dashboard')"
           class="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:text-white focus-visible:outline-2">

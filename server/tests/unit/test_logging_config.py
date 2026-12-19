@@ -87,3 +87,17 @@ def test_logs_config_exposes_bounded_rotation_settings(monkeypatch) -> None:
 
     assert config.max_bytes == 1024
     assert config.backup_count == 1
+
+
+def test_unraid_callback_redacts_both_parameters() -> None:
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1", "GET", "/api/v1/unraid/return?api_key=nas-secret&state=auth-secret", "1.1", 303),
+        None,
+    )
+    assert LoggingChannelFilter().filter(record)
+    assert "secret" not in record.getMessage()

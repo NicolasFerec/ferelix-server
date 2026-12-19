@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
+import { generatePassword } from "@/services/passwords";
+import CopyCredentials from "./CopyCredentials.vue";
+
+const emit = defineEmits<{ generated: [value: string] }>();
+function generate() {
+  const password = generatePassword();
+  model.value = password;
+  emit("generated", password);
+}
+
 const model = defineModel<string>({ required: true });
 defineProps<{
   id: string;
@@ -8,6 +18,8 @@ defineProps<{
   autocomplete: "current-password" | "new-password";
   required?: boolean;
   help?: string;
+  generateOption?: boolean;
+  username?: string;
 }>();
 const visible = ref(false);
 </script>
@@ -36,6 +48,10 @@ const visible = ref(false);
       >
         {{ visible ? $t('auth.hidePassword') : $t('auth.showPassword') }}
       </button>
+    </div>
+    <div v-if="generateOption" class="flex flex-wrap gap-x-4 gap-y-2 text-xs">
+      <button type="button" class="text-primary-300 hover:underline" @click="generate">{{ $t('recovery.generate') }}</button>
+      <CopyCredentials v-if="model" :password="model" :username="username" />
     </div>
     <p v-if="help" :id="`${id}-help`" class="text-xs leading-relaxed text-muted">{{ help }}</p>
   </div>

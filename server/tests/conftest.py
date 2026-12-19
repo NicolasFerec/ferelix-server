@@ -116,7 +116,6 @@ async def test_user(db_session: AsyncSession) -> User:
     """Create a test user."""
     user = User(
         username="testuser",
-        email="test@example.com",
         password="testpassword123",
         is_admin=False,
         is_active=True,
@@ -133,7 +132,6 @@ async def admin_user(db_session: AsyncSession) -> User:
     """Create a test admin user."""
     user = User(
         username="admin",
-        email="admin@example.com",
         password="adminpassword123",
         is_admin=True,
         is_active=True,
@@ -150,7 +148,6 @@ async def inactive_user(db_session: AsyncSession) -> User:
     """Create an inactive test user."""
     user = User(
         username="inactive",
-        email="inactive@example.com",
         password="password123",
         is_admin=False,
         is_active=False,

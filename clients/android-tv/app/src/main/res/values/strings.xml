@@ -223,4 +223,8 @@
     <string name="remove_local">Remove from this device</string>
     <string name="move_hint">Move with ← → · OK to confirm</string>
     <string name="confirm_local">Remove this account from this TV? It will stay connected on your other devices.</string>
+    <string name="forgot_password">Forgot password?</string>
+    <string name="enter_username">Enter your username first.</string>
+    <string name="recovery_sent">If this account is active, contact your administrator to confirm the request.</string>
+    <string name="finish_on_web">Sign in on the web to replace your temporary password first.</string>
 </resources>

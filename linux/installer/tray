@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import gi
@@ -28,6 +29,7 @@ def launch(*args):
 class Tray(Gtk.Application):
     def __init__(self):
         super().__init__(application_id=ICON)
+        self.last_notice = time.time_ns()
         self.state = None
         self.notifications_enabled = False
         self.removing = False
@@ -105,6 +107,20 @@ class Tray(Gtk.Application):
             launch("zenity", "--error", "--text", label("Could not control the service.", "Impossible de modifier l’état du service."))
         self.refresh()
 
+    def check_notice(self):
+        try:
+            stamp = Path("/run/ferelix-notices/admin-notice").stat().st_mtime_ns
+        except OSError:
+            return
+        if stamp <= self.last_notice:
+            return
+        self.last_notice = stamp
+        notice = Gio.Notification.new("Ferelix")
+        notice.set_body(label("New admin notification", "Nouvelle notification administrateur"))
+        notice.set_icon(Gio.ThemedIcon.new(ICON))
+        notice.set_default_action("app.open")
+        self.send_notification("admin", notice)
+
     def refresh(self):
         if not self.removing and not (HERE / "tray").exists():
             self.quit()
@@ -121,6 +137,8 @@ class Tray(Gtk.Application):
                 ).unpack()[0]
             except GLib.Error:
                 state = "inactive"
+        if state == "active":
+            self.check_notice()
         if self.state != state:
             self.state = state
             running = state == "active"

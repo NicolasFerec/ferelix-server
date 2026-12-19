@@ -23,7 +23,7 @@ const error = ref("");
 const profileUploader = ref<InstanceType<typeof ImageUploadEditor> | null>(null);
 const hasPendingImage = ref(false);
 const removeImage = ref(false);
-const form = ref({ username: "", email: "", language: "en" });
+const form = ref({ username: "", language: "en" });
 const passwordForm = ref({ current: "", password: "", confirm: "" });
 const passwordError = ref("");
 const changingPassword = ref(false);
@@ -41,7 +41,7 @@ async function load() {
   try {
     const value = await auth.getCurrentUser();
     updateUser(value);
-    form.value = { username: value.username, email: value.email || "", language: value.language || "en" };
+    form.value = { username: value.username, language: value.language || "en" };
   } catch { error.value = t("settings.updateFailed"); }
   finally { loading.value = false; }
 }
@@ -50,7 +50,7 @@ async function saveProfile() {
   submitting.value = true;
   error.value = "";
   try {
-    let saved = await auth.updateCurrentUser({ username: form.value.username.trim(), email: form.value.email || null, language: form.value.language });
+    let saved = await auth.updateCurrentUser({ username: form.value.username.trim(), language: form.value.language });
     if (hasPendingImage.value) {
       const file = await profileUploader.value?.getEditedFile();
       if (file) saved = await auth.uploadCurrentUserProfileImage(file);
@@ -107,7 +107,7 @@ onMounted(()=>{if(viewer()) loading.value=false; else void load();});
             <ImageUploadEditor ref="profileUploader" :current-image-url="profileImageUrl" :fallback-initial="(user?.username || '?').slice(0, 1).toUpperCase()" mask="circle" :aspect-ratio="1" @selected="hasPendingImage = true; removeImage = false" @remove="hasPendingImage = false; removeImage = true" />
           </div>
           <div class="space-y-2"><label for="username" class="field-label">{{ $t('settings.username') }}</label><input id="username" v-model="form.username" name="username" autocomplete="username" :spellcheck="false" required class="field-input" /></div>
-          <div class="space-y-2"><label for="email" class="field-label">{{ $t('settings.email') }}</label><input id="email" v-model="form.email" name="email" type="email" autocomplete="email" :spellcheck="false" class="field-input" /></div>
+
           <div class="space-y-2"><label for="language" class="field-label">{{ $t('settings.language') }}</label><AccountLanguageSelect id="language" v-model="form.language" /></div>
           <button type="submit" :disabled="submitting" class="button-primary w-full">{{ submitting ? $t('common.loading') : $t('common.save') }}</button>
         </form>
@@ -117,7 +117,7 @@ onMounted(()=>{if(viewer()) loading.value=false; else void load();});
           <div><h2 class="text-xl font-semibold">{{ $t('auth.security') }}</h2><p class="mt-2 text-sm leading-6 text-muted">{{ $t('auth.securityDescription') }}</p></div>
           <p v-if="passwordError" role="alert" class="form-error">{{ passwordError }}</p>
           <PasswordField id="current-password" v-model="passwordForm.current" :label="$t('auth.currentPassword')" autocomplete="current-password" required />
-          <PasswordField id="new-password" v-model="passwordForm.password" :label="$t('settings.password')" autocomplete="new-password" required />
+          <PasswordField id="new-password" generate-option @generated="passwordForm.confirm = $event" v-model="passwordForm.password" :label="$t('settings.password')" autocomplete="new-password" required />
           <PasswordField id="confirm-password" v-model="passwordForm.confirm" :label="$t('settings.confirmPassword')" autocomplete="new-password" required />
           <button type="submit" :disabled="changingPassword" class="button-secondary w-full">{{ changingPassword ? $t('common.loading') : $t('auth.changePassword') }}</button>
         </form>

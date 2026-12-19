@@ -125,5 +125,10 @@ async def serve():
 
 
 if __name__ == "__main__":
-    migrate()
-    asyncio.run(serve())
+    if sys.argv[1:] == ["reset-admin"]:
+        from app.reset_admin import main
+
+        main()
+    else:
+        migrate()
+        asyncio.run(serve())

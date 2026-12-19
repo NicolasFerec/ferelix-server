@@ -49,7 +49,7 @@ async function handleSetup() {
         <label for="username" class="field-label">{{ $t('setup.username') }}</label>
         <input id="username" v-model="username" name="username" autocomplete="username" autocapitalize="none" :spellcheck="false" required class="field-input" />
       </div>
-      <PasswordField id="password" v-model="password" :label="$t('setup.password')" autocomplete="new-password" required />
+      <PasswordField id="password" generate-option @generated="confirmPassword = $event" v-model="password" :label="$t('setup.password')" autocomplete="new-password" required />
       <PasswordField id="confirmPassword" v-model="confirmPassword" :label="$t('setup.confirmPassword')" autocomplete="new-password" required />
       <button type="submit" :disabled="loading" class="button-primary w-full">{{ loading ? $t('setup.creating') : $t('setup.createAccount') }}</button>
     </form>

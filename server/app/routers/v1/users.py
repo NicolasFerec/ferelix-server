@@ -112,17 +112,6 @@ async def update_current_user(
         await ensure_identity_available(session, username=user_update.username, exclude_user_id=current_user.id)
         current_user.username = user_update.username
 
-    # Handle email update (can be None to clear email, or a string)
-    if "email" in user_update.model_fields_set:
-        # Normalize email: convert empty string to None, strip whitespace
-        email_value = (
-            user_update.email.strip() if isinstance(user_update.email, str) and user_update.email.strip() else None
-        )
-        await ensure_identity_available(session, email=email_value, exclude_user_id=current_user.id)
-
-        # Update email (can be None to clear it)
-        current_user.email = email_value
-
     if user_update.password is not None:
         await change_password(
             session,

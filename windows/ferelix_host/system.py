@@ -94,7 +94,7 @@ def read_byte(pipe, timeout):
 
 
 def request(action="status"):
-    code = {"status": 0, "drain": 1, "cancel": 2}[action]
+    code = {"status": 0, "drain": 1, "cancel": 2, "notice": 3}[action]
     win32pipe.WaitNamedPipe(PIPE, 2000)
     # Identification only: a pipe server must not be able to act as the updater.
     pipe = win32file.CreateFile(

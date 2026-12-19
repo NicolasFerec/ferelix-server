@@ -50,6 +50,8 @@ async def issue_tokens(
     paired: bool = False,
     device: DeviceSession | None = None,
 ) -> TokenResponse:
+    if user.temporary_until is not None:
+        raise HTTPException(403, "Password change required")
     if device is None:
         sid = secrets.token_hex(16)
         viewer = paired or installation.device_type == "android_tv"
@@ -83,7 +85,6 @@ async def issue_tokens(
     await session.commit()
     profile = UserSchema.model_validate(user)
     if device.scope == "viewer":
-        profile.email = None
         profile.is_admin = False
         profile.role = UserRole.READER
     return TokenResponse(

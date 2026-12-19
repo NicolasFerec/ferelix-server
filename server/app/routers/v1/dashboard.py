@@ -43,8 +43,9 @@ from app.models import (
 )
 from app.models.library import LibraryFolder
 from app.models.metadata import ItemCardSchema
+from app.routers.v1 import recovery
 from app.services import windows_native
-from app.services.accounts import change_password, commit_account_changes, ensure_identity_available
+from app.services.accounts import change_password, commit_account_changes, ensure_identity_available, temporary_expiry
 from app.services.activity import playback_changed
 from app.services.catalogue import recommendation_cards
 from app.services.catalogue_filters import CatalogueRow
@@ -78,6 +79,7 @@ router = APIRouter(
     dependencies=[Depends(require_admin)],
 )
 router.include_router(windows_native.router)
+router.include_router(recovery.router)
 
 
 # ============================================================================
@@ -1139,12 +1141,11 @@ async def create_user(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> User:
     """Create a user account from the admin dashboard."""
-    email = _normalize_email(user_data.email)
-    await ensure_identity_available(session, username=user_data.username, email=email)
+    await ensure_identity_available(session, username=user_data.username)
 
     user = User(
         username=user_data.username,
-        email=email,
+        temporary_until=temporary_expiry() if user_data.temporary_password else None,
         password=user_data.password,
         is_admin=_is_admin_payload(user_data.role, user_data.is_admin),
         is_active=True,
@@ -1214,11 +1215,6 @@ async def update_user(
         await ensure_identity_available(session, username=user_update.username, exclude_user_id=user_id)
         user.username = user_update.username
 
-    if "email" in user_update.model_fields_set:
-        email = _normalize_email(user_update.email)
-        await ensure_identity_available(session, email=email, exclude_user_id=user_id)
-        user.email = email
-
     if user_update.password is not None:
         await change_password(
             session,
@@ -1226,6 +1222,7 @@ async def update_user(
             user_update.password,
             current_password=user_update.current_password,
             require_current=user_id == admin.id,
+            temporary=bool(user_update.temporary_password) and user_id != admin.id,
         )
 
     if user_update.language is not None:
@@ -1247,6 +1244,7 @@ async def update_user(
                 detail="Cannot deactivate your own account",
             )
         if user.is_active and not user_update.is_active:
+            user.recovery_id = None
             user.credentials_version += 1
             await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
         user.is_active = user_update.is_active
@@ -1340,13 +1338,6 @@ async def delete_user(
     await session.delete(user)
     await session.commit()
     delete_profile_image(previous_image_path)
-
-
-def _normalize_email(email: str | None) -> str | None:
-    if not email:
-        return None
-    normalized = email.strip()
-    return normalized or None
 
 
 def _is_admin_payload(role: UserRole, legacy_is_admin: bool) -> bool:

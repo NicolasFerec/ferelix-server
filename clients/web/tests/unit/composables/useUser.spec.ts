@@ -64,7 +64,6 @@ describe("useUser", () => {
             const mockUser = {
                 id: 1,
                 username: "testuser",
-                email: "test@example.com",
                 is_admin: false,
                 is_active: true,
                 language: "en",
@@ -102,7 +101,6 @@ describe("useUser", () => {
             const mockUser = {
                 id: 1,
                 username: "testuser",
-                email: "test@example.com",
                 is_admin: true,
                 is_active: true,
                 language: "en",
@@ -130,7 +128,6 @@ describe("useUser", () => {
             const mockUser = {
                 id: 1,
                 username: "testuser",
-                email: "test@example.com",
                 is_admin: false,
                 is_active: true,
                 language: "en",
@@ -155,7 +152,6 @@ describe("useUser", () => {
             const mockUser = {
                 id: 1,
                 username: "admin",
-                email: "admin@example.com",
                 is_admin: true,
                 is_active: true,
                 language: "en",
@@ -176,7 +172,6 @@ describe("useUser", () => {
             const mockUser = {
                 id: 1,
                 username: "user",
-                email: "user@example.com",
                 is_admin: false,
                 is_active: true,
                 language: "en",

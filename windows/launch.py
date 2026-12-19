@@ -135,7 +135,11 @@ async def serve():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 4:
+    if sys.argv[4:] == ["reset-admin"]:
+        from app.reset_admin import main
+
+        main()
+    elif len(sys.argv) > 4:
         backup = DATA / "backups/pre-update.db"
         source, target = (DB, backup) if sys.argv[4] == "backup" else (backup, DB)
         with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as src, sqlite3.connect(target) as dst:

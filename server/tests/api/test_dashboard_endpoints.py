@@ -273,7 +273,6 @@ class TestUserManagement:
             headers=admin_auth_headers,
             json={
                 "username": "created-admin",
-                "email": "created-admin@example.com",
                 "password": "password123",
                 "role": "admin",
                 "language": "en",

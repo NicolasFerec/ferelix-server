@@ -16,7 +16,7 @@ type UserRole = "reader" | "admin";
 
 interface UserForm {
   username: string;
-  email: string;
+  temporary: boolean;
   password: string;
   role: UserRole;
   is_active: boolean;
@@ -40,7 +40,7 @@ const shouldRemoveProfileImage = ref(false);
 
 const form = reactive<UserForm>({
   username: "",
-  email: "",
+  temporary: true,
   password: "",
   role: "reader",
   is_active: true,
@@ -81,7 +81,7 @@ function openCreateModal(): void {
 function openEditModal(user: User): void {
   editingUser.value = user;
   form.username = user.username;
-  form.email = user.email ?? "";
+  form.temporary = true;
   form.password = "";
   form.role = user.role ?? (user.is_admin ? "admin" : "reader");
   form.is_active = user.is_active;
@@ -165,7 +165,7 @@ async function deleteUser(user: User): Promise<void> {
 function buildCreatePayload(): UserCreate {
   return {
     username: form.username.trim(),
-    email: normalizedEmail(form.email),
+    temporary_password: Boolean(form.password && form.temporary),
     password: form.password,
     role: form.role,
     is_admin: form.role === "admin",
@@ -176,7 +176,7 @@ function buildCreatePayload(): UserCreate {
 function buildUpdatePayload(): UserUpdate {
   return {
     username: form.username.trim(),
-    email: normalizedEmail(form.email),
+    temporary_password: Boolean(form.password && form.temporary),
     password: !isEditingCurrentUser.value ? form.password || undefined : undefined,
     role: form.role,
     is_admin: form.role === "admin",
@@ -187,7 +187,7 @@ function buildUpdatePayload(): UserUpdate {
 
 function resetForm(): void {
   form.username = "";
-  form.email = "";
+  form.temporary = true;
   form.password = "";
   form.role = "reader";
   form.is_active = true;
@@ -197,11 +197,6 @@ function resetForm(): void {
 function resetProfileImageForm(): void {
   hasPendingProfileImage.value = false;
   shouldRemoveProfileImage.value = false;
-}
-
-function normalizedEmail(email: string): string | null {
-  const value = email.trim();
-  return value || null;
 }
 
 function roleLabel(role: UserRole): string {
@@ -298,9 +293,6 @@ onMounted(async () => {
             {{ t("users.username") }}
           </th>
           <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-400">
-            {{ t("users.email") }}
-          </th>
-          <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-400">
             {{ t("users.role") }}
           </th>
           <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-400">
@@ -313,10 +305,10 @@ onMounted(async () => {
       </thead>
       <tbody class="divide-y divide-outline">
         <tr v-if="loading">
-          <td colspan="6" class="px-4 py-8 text-center text-gray-400">{{ t("common.loading") }}</td>
+          <td colspan="5" class="px-4 py-8 text-center text-gray-400">{{ t("common.loading") }}</td>
         </tr>
         <tr v-else-if="sortedUsers.length === 0">
-          <td colspan="6" class="px-4 py-8 text-center text-gray-400">{{ t("users.empty") }}</td>
+          <td colspan="5" class="px-4 py-8 text-center text-gray-400">{{ t("users.empty") }}</td>
         </tr>
         <template v-else><tr v-for="user in sortedUsers" :key="user.id" class="bg-surface">
           <td class="px-4 py-4">
@@ -333,9 +325,6 @@ onMounted(async () => {
           <td class="px-4 py-4">
             <div class="font-medium text-white">{{ user.username }}</div>
             <div class="text-xs text-gray-500">#{{ user.id }}</div>
-          </td>
-          <td class="px-4 py-4 text-sm text-gray-300">
-            {{ user.email || "-" }}
           </td>
           <td class="px-4 py-4">
             <span
@@ -423,17 +412,11 @@ onMounted(async () => {
                 autocomplete="username"
               />
             </label>
-            <label class="block">
-              <span class="text-sm text-gray-300">{{ t("users.email") }}</span>
-              <input
-                v-model="form.email"
-                class="field-input mt-1"
-                type="email"
-                autocomplete="email"
-              />
-            </label>
             <RouterLink v-if="isEditingCurrentUser" to="/settings" class="self-center text-sm text-primary-300 underline underline-offset-4">{{ t("auth.changePassword") }}</RouterLink>
-            <PasswordField v-else id="managed-user-password" v-model="form.password" :label="t('users.password')" autocomplete="new-password" :required="!editingUser" :help="editingUser ? t('users.passwordPlaceholder') : undefined" />
+            <PasswordField v-else id="managed-user-password" generate-option :username="form.username" v-model="form.password" :label="t('users.password')" autocomplete="new-password" :required="!editingUser" :help="editingUser ? t('users.passwordPlaceholder') : undefined" />
+            <label v-if="!isEditingCurrentUser && form.password" class="flex items-center gap-2 text-sm sm:col-span-2">
+              <input v-model="form.temporary" type="checkbox" />{{ t("recovery.force") }}
+            </label>
             <label class="block">
               <span class="text-sm text-gray-300">{{ t("users.role") }}</span>
               <div

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,12 +12,13 @@ from app.database import get_session
 from app.dependencies import get_current_active_user, get_current_user, require_admin
 from app.models import RefreshToken, User, UserCreate, UserSchema
 from app.models.refresh_token import DeviceSession
-from app.services.accounts import commit_account_changes, ensure_identity_available
+from app.services.accounts import change_password, commit_account_changes, ensure_identity_available, temporary_expiry
 from app.services.auth import (
     hash_token,
     verify_token,
 )
 from app.services.devices import Installation, TokenResponse, issue_tokens, revoke_device
+from app.services.recovery import allow_request, request_recovery
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 
@@ -27,6 +28,7 @@ class LoginRequest(Installation):
 
     username: str
     password: str
+    new_password: str | None = Field(default=None, min_length=1, max_length=1024)
     device_info: str | None = Field(default=None, max_length=128)
 
 
@@ -56,14 +58,14 @@ async def register(
         The created user (without password)
 
     Raises:
-        HTTPException: If username or email already exists
+        HTTPException: If username already exists
     """
-    await ensure_identity_available(session, username=user_data.username, email=user_data.email)
+    await ensure_identity_available(session, username=user_data.username)
 
     # Create new user
     new_user = User(
         username=user_data.username,
-        email=user_data.email,
+        temporary_until=temporary_expiry() if user_data.temporary_password else None,
         password=user_data.password,
         is_admin=False,
         is_active=True,
@@ -112,6 +114,16 @@ async def login(
 
     if login_data.device_info and login_data.device_info.startswith("tv:"):
         raise HTTPException(422, "Reserved device identifier")
+    if user.temporary_until is not None:
+        if user.temporary_until <= datetime.now(UTC).replace(tzinfo=None):
+            raise HTTPException(401, "Incorrect username or password")
+        if not login_data.new_password:
+            raise HTTPException(428, "Password change required")
+        if login_data.new_password == login_data.password:
+            raise HTTPException(400, "Choose a different password")
+        await change_password(session, user, login_data.new_password)
+    elif login_data.new_password is not None:
+        raise HTTPException(409, "Sign in again")
     return await issue_tokens(user, session, login_data.device_info, login_data)
 
 
@@ -275,3 +287,14 @@ async def remove_device(
     ):
         raise HTTPException(403, "Password required")
     await revoke_device(session, user.id, device_id)
+
+
+class ForgotPassword(BaseModel):
+    username: str = Field(min_length=1, max_length=255)
+
+
+@router.post("/forgot-password", status_code=202)
+async def forgot_password(data: ForgotPassword, request: Request, background: BackgroundTasks) -> None:
+    """Respond before the lookup, including for missing, inactive and rate-limited accounts."""
+    if allow_request(request.client.host if request.client else "unknown"):
+        background.add_task(request_recovery, data.username)

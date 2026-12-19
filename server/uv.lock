@@ -516,6 +516,7 @@ dependencies = [
     { name = "asyncpg" },
     { name = "cryptography" },
     { name = "fastapi", extra = ["standard"] },
+    { name = "httpx" },
     { name = "ifaddr" },
     { name = "josepy" },
     { name = "passlib" },
@@ -534,7 +535,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "prek" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -554,6 +554,7 @@ requires-dist = [
     { name = "asyncpg" },
     { name = "cryptography", specifier = ">=51.0.1" },
     { name = "fastapi", extras = ["standard"] },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "ifaddr", specifier = ">=0.2.0" },
     { name = "josepy", specifier = ">=2.4.0" },
     { name = "passlib" },
@@ -572,7 +573,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.28" },
     { name = "prek", specifier = "==0.4.3" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-asyncio", specifier = ">=0.24" },

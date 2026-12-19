@@ -78,7 +78,7 @@ export interface paths {
          *         The created user (without password)
          *
          *     Raises:
-         *         HTTPException: If username or email already exists
+         *         HTTPException: If username already exists
          */
         post: operations["register_api_v1_auth_register_post"];
         delete?: never;
@@ -201,6 +201,26 @@ export interface paths {
         post?: never;
         /** Remove Device */
         delete: operations["remove_device_api_v1_auth_devices__device_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forgot Password
+         * @description Respond before the lookup, including for missing, inactive and rate-limited accounts.
+         */
+        post: operations["forgot_password_api_v1_auth_forgot_password_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1230,6 +1250,41 @@ export interface paths {
         /** Connect Share */
         post: operations["connect_share_api_v1_dashboard_windows_shares_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inbox */
+        get: operations["inbox_api_v1_dashboard_recovery_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/recovery/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve */
+        post: operations["resolve_api_v1_dashboard_recovery__key__post"];
+        /** Ignore */
+        delete: operations["ignore_api_v1_dashboard_recovery__key__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2346,6 +2401,58 @@ export interface paths {
         put?: never;
         /** Test Remote */
         post: operations["test_remote_api_v1_remote_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unraid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_v1_unraid_get"];
+        put?: never;
+        post?: never;
+        /** Disconnect */
+        delete: operations["disconnect_api_v1_unraid_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unraid/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start */
+        post: operations["start_api_v1_unraid_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unraid/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish */
+        post: operations["finish_api_v1_unraid_finish_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3661,6 +3768,11 @@ export interface components {
             /** Has More */
             has_more: boolean;
         };
+        /** ForgotPassword */
+        ForgotPassword: {
+            /** Username */
+            username: string;
+        };
         /** GpuPolicy */
         GpuPolicy: {
             /**
@@ -3831,6 +3943,13 @@ export interface components {
             artwork_bytes: number;
             /** Thumbnail Bytes */
             thumbnail_bytes: number;
+        };
+        /** Inbox */
+        Inbox: {
+            /** Requests */
+            requests: components["schemas"]["Notice"][];
+            /** Unraid */
+            unraid: boolean;
         };
         /**
          * ItemCardSchema
@@ -4369,6 +4488,8 @@ export interface components {
             username: string;
             /** Password */
             password: string;
+            /** New Password */
+            new_password?: string | null;
             /** Device Info */
             device_info?: string | null;
         };
@@ -4783,6 +4904,20 @@ export interface components {
             locked_fields?: string[] | null;
             /** Locked */
             locked?: boolean | null;
+        };
+        /** Notice */
+        Notice: {
+            /** Id */
+            id: string;
+            /** Username */
+            username: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Own Account */
+            own_account: boolean;
         };
         /** PairCode */
         PairCode: {
@@ -5332,6 +5467,11 @@ export interface components {
              */
             cleanup_failed: boolean;
         };
+        /** Reset */
+        Reset: {
+            /** Password */
+            password: string;
+        };
         /** RestoreRequest */
         RestoreRequest: {
             /** Expected Revision */
@@ -5548,6 +5688,22 @@ export interface components {
              */
             password: string;
         };
+        /** Start */
+        Start: {
+            /** Nas */
+            nas: string;
+        };
+        /** Status */
+        Status: {
+            /** Detected */
+            detected: boolean;
+            /** Managed */
+            managed: boolean;
+            /** Connected */
+            connected: boolean;
+            /** Nas */
+            nas: string;
+        };
         /** StorageVolume */
         StorageVolume: {
             /** Locations */
@@ -5758,6 +5914,13 @@ export interface components {
             year?: number | null;
             /** Poster */
             poster?: string | null;
+        };
+        /** Ticket */
+        Ticket: {
+            /** State */
+            state: string;
+            /** Verifier */
+            verifier: string;
         };
         /** TitleSearch */
         TitleSearch: {
@@ -5984,8 +6147,11 @@ export interface components {
         UserCreate: {
             /** Username */
             username: string;
-            /** Email */
-            email: string | null;
+            /**
+             * Temporary Password
+             * @default false
+             */
+            temporary_password: boolean;
             /** Password */
             password: string;
             /** @default reader */
@@ -6016,8 +6182,6 @@ export interface components {
             id: number;
             /** Username */
             username: string;
-            /** Email */
-            email: string | null;
             /** Profile Image Url */
             profile_image_url?: string | null;
             role: components["schemas"]["UserRole"];
@@ -6061,8 +6225,8 @@ export interface components {
         UserUpdate: {
             /** Username */
             username?: string | null;
-            /** Email */
-            email?: string | null;
+            /** Temporary Password */
+            temporary_password?: boolean | null;
             /** Password */
             password?: string | null;
             /** Current Password */
@@ -6550,6 +6714,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forgot_password_api_v1_auth_forgot_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPassword"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {
@@ -8357,6 +8554,103 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inbox_api_v1_dashboard_recovery_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_api_v1_dashboard_recovery__key__post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reset"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ignore_api_v1_dashboard_recovery__key__delete: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -10398,6 +10692,134 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RemoteSettings"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_api_v1_unraid_get: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_api_v1_unraid_delete: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_unraid_start_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Start"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ticket"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_api_v1_unraid_finish_post: {
+        parameters: {
+            query?: {
+                api_key?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Ticket"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

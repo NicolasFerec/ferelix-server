@@ -86,6 +86,7 @@ async def test_unreadable_directory_does_not_soft_delete_media(db_session, tmp_p
     assert media.deleted_at is None
 
 
-async def test_profile_cannot_take_another_users_email(client, auth_headers, admin_user):
-    response = await client.patch("/api/v1/users/me", headers=auth_headers, json={"email": admin_user.email})
-    assert response.status_code == 400
+async def test_legacy_email_is_ignored(client, auth_headers):
+    response = await client.patch("/api/v1/users/me", headers=auth_headers, json={"email": "unused@example.org"})
+    assert response.status_code == 200
+    assert "email" not in response.json()

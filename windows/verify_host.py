@@ -17,8 +17,14 @@ def exercise_tray():
     try:
         icon = tray.Tray()
         icon.tick(icon.window)
+        icon.last_notice = 0
+        marker = tray.host.DATA / "admin-notice"
+        marker.touch()
+        icon.check_notice()
+        icon.check_notice()
+        marker.unlink()
         tray.gui.DestroyWindow(icon.window)
-        assert events == [tray.gui.NIM_ADD, tray.gui.NIM_MODIFY, tray.gui.NIM_DELETE], (
+        assert events == [tray.gui.NIM_ADD, tray.gui.NIM_MODIFY, tray.gui.NIM_MODIFY, tray.gui.NIM_DELETE], (
             events
         )
     finally:

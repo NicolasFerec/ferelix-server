@@ -35,7 +35,6 @@ class TestRegister:
             headers=admin_auth_headers,
             json={
                 "username": "newuser",
-                "email": "new@example.com",
                 "password": "password123",
             },
         )
@@ -43,7 +42,7 @@ class TestRegister:
         assert response.status_code == 201
         data = response.json()
         assert data["username"] == "newuser"
-        assert data["email"] == "new@example.com"
+        assert "email" not in data
         assert "password" not in data
 
     @pytest.mark.asyncio
@@ -60,27 +59,6 @@ class TestRegister:
             json={
                 "username": test_user.username,
                 "email": "different@example.com",
-                "password": "password123",
-            },
-        )
-
-        assert response.status_code == 400
-        assert "already in use" in response.json()["detail"].lower()
-
-    @pytest.mark.asyncio
-    async def test_register_duplicate_email(
-        self,
-        client: AsyncClient,
-        admin_auth_headers: dict[str, str],
-        test_user: User,
-    ) -> None:
-        """Test registration with existing email fails."""
-        response = await client.post(
-            "/api/v1/auth/register",
-            headers=admin_auth_headers,
-            json={
-                "username": "uniqueuser",
-                "email": test_user.email,
                 "password": "password123",
             },
         )

@@ -79,7 +79,7 @@
           "authentication"
         ],
         "summary": "Register",
-        "description": "Register a new user account.\n\nArgs:\n    user_data: User registration data\n    session: Database session\n\nReturns:\n    The created user (without password)\n\nRaises:\n    HTTPException: If username or email already exists",
+        "description": "Register a new user account.\n\nArgs:\n    user_data: User registration data\n    session: Database session\n\nReturns:\n    The created user (without password)\n\nRaises:\n    HTTPException: If username already exists",
         "operationId": "register_api_v1_auth_register_post",
         "security": [
           {
@@ -397,6 +397,46 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "tags": [
+          "authentication"
+        ],
+        "summary": "Forgot Password",
+        "description": "Respond before the lookup, including for missing, inactive and rate-limited accounts.",
+        "operationId": "forgot_password_api_v1_auth_forgot_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -4386,6 +4426,180 @@
                 "schema": {}
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/recovery": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Inbox",
+        "operationId": "inbox_api_v1_dashboard_recovery_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/recovery/{key}": {
+      "delete": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Ignore",
+        "operationId": "ignore_api_v1_dashboard_recovery__key__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Resolve",
+        "operationId": "resolve_api_v1_dashboard_recovery__key__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -8600,6 +8814,226 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/unraid": {
+      "get": {
+        "tags": [
+          "Unraid"
+        ],
+        "summary": "Status",
+        "operationId": "status_api_v1_unraid_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Unraid"
+        ],
+        "summary": "Disconnect",
+        "operationId": "disconnect_api_v1_unraid_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/unraid/start": {
+      "post": {
+        "tags": [
+          "Unraid"
+        ],
+        "summary": "Start",
+        "operationId": "start_api_v1_unraid_start_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/unraid/finish": {
+      "post": {
+        "tags": [
+          "Unraid"
+        ],
+        "summary": "Finish",
+        "operationId": "finish_api_v1_unraid_finish_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ticket"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -14042,6 +14476,21 @@
         ],
         "title": "FollowedPage"
       },
+      "ForgotPassword": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Username"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "title": "ForgotPassword"
+      },
       "GpuPolicy": {
         "properties": {
           "strategy": {
@@ -14434,6 +14883,27 @@
           "thumbnail_bytes"
         ],
         "title": "ImageUsage"
+      },
+      "Inbox": {
+        "properties": {
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            },
+            "type": "array",
+            "title": "Requests"
+          },
+          "unraid": {
+            "type": "boolean",
+            "title": "Unraid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requests",
+          "unraid"
+        ],
+        "title": "Inbox"
       },
       "ItemCardSchema": {
         "properties": {
@@ -15985,6 +16455,19 @@
             "type": "string",
             "title": "Password"
           },
+          "new_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Password"
+          },
           "device_info": {
             "anyOf": [
               {
@@ -17226,6 +17709,35 @@
           "expected_revision"
         ],
         "title": "MetadataPatch"
+      },
+      "Notice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "own_account": {
+            "type": "boolean",
+            "title": "Own Account"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "requested_at",
+          "own_account"
+        ],
+        "title": "Notice"
       },
       "PairCode": {
         "properties": {
@@ -18634,6 +19146,21 @@
         "type": "object",
         "title": "RemoteStatus"
       },
+      "Reset": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 16,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "Reset"
+      },
       "RestoreRequest": {
         "properties": {
           "expected_revision": {
@@ -19290,6 +19817,48 @@
           "password"
         ],
         "title": "Share"
+      },
+      "Start": {
+        "properties": {
+          "nas": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Nas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nas"
+        ],
+        "title": "Start"
+      },
+      "Status": {
+        "properties": {
+          "detected": {
+            "type": "boolean",
+            "title": "Detected"
+          },
+          "managed": {
+            "type": "boolean",
+            "title": "Managed"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "nas": {
+            "type": "string",
+            "title": "Nas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detected",
+          "managed",
+          "connected",
+          "nas"
+        ],
+        "title": "Status"
       },
       "StorageVolume": {
         "properties": {
@@ -19955,6 +20524,24 @@
         ],
         "title": "TasteTitle"
       },
+      "Ticket": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "verifier": {
+            "type": "string",
+            "title": "Verifier"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "verifier"
+        ],
+        "title": "Ticket"
+      },
       "TitleSearch": {
         "properties": {
           "has_more": {
@@ -20529,16 +21116,10 @@
             "minLength": 1,
             "title": "Username"
           },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
+          "temporary_password": {
+            "type": "boolean",
+            "title": "Temporary Password",
+            "default": false
           },
           "password": {
             "type": "string",
@@ -20564,7 +21145,6 @@
         "type": "object",
         "required": [
           "username",
-          "email",
           "password"
         ],
         "title": "UserCreate",
@@ -20588,17 +21168,6 @@
           "username": {
             "type": "string",
             "title": "Username"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
           },
           "profile_image_url": {
             "anyOf": [
@@ -20677,7 +21246,6 @@
         "required": [
           "id",
           "username",
-          "email",
           "role",
           "is_admin",
           "is_active",
@@ -20703,16 +21271,16 @@
             ],
             "title": "Username"
           },
-          "email": {
+          "temporary_password": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "boolean"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Email"
+            "title": "Temporary Password"
           },
           "password": {
             "anyOf": [

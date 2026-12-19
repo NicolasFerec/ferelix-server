@@ -90,8 +90,7 @@ async def test_admin_cannot_bypass_current_password_using_dashboard(
     assert admin_user.credentials_version == 1
 
 
-@pytest.mark.parametrize("identity", ["username", "email"])
-async def test_normalized_identity_unique_under_concurrent_creation(tmp_path, identity: str) -> None:
+async def test_normalized_identity_unique_under_concurrent_creation(tmp_path) -> None:
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'identities.db'}")
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with engine.begin() as connection:
@@ -100,11 +99,10 @@ async def test_normalized_identity_unique_under_concurrent_creation(tmp_path, id
 
     async def create(index: int) -> int:
         async with factory() as session:
-            username = ("Straße", " STRASSE ")[index] if identity == "username" else f"reader{index}"
-            email = (" Reader@Example.com ", "reader@example.com")[index] if identity == "email" else None
-            await ensure_identity_available(session, username=username, email=email)
+            username = ("Straße", " STRASSE ")[index]
+            await ensure_identity_available(session, username=username)
             await checked.wait()
-            session.add(User(username=username, email=email, password="password"))
+            session.add(User(username=username, password="password"))
             try:
                 await commit_account_changes(session)
                 return 201

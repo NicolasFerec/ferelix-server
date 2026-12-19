@@ -223,4 +223,8 @@
     <string name="remove_local">Retirer de cet appareil</string>
     <string name="move_hint">Déplacer avec ← → · OK pour valider</string>
     <string name="confirm_local">Retirer ce compte de cette TV ? Il restera connecté sur les autres appareils.</string>
+    <string name="forgot_password">Mot de passe oublié ?</string>
+    <string name="enter_username">Saisissez d’abord votre identifiant.</string>
+    <string name="recovery_sent">Si ce compte est actif, contactez votre administrateur pour confirmer la demande.</string>
+    <string name="finish_on_web">Connectez-vous sur le Web pour remplacer votre mot de passe temporaire.</string>
 </resources>

@@ -7,7 +7,9 @@ User=ferelix
 Group=ferelix
 StateDirectory=ferelix
 StateDirectoryMode=0750
-RuntimeDirectory=ferelix
+RuntimeDirectory=ferelix ferelix-notices
+Environment=FERELIX_NOTICE_DIR=/run/ferelix-notices
+ExecStartPre=/usr/bin/chmod 0755 /run/ferelix-notices
 RuntimeDirectoryMode=0700
 WorkingDirectory=/opt/ferelix/server
 Environment=PATH=/opt/ferelix/bin:/usr/local/bin:/usr/bin:/bin AMD_DEBUG=noefc

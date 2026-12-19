@@ -18,4 +18,5 @@
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID for file permissions (default: 99 for nobody on Unraid)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID for file permissions (default: 100 for users on Unraid)" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
   <Config Name="Database URL" Target="DATABASE_URL" Default="sqlite+aiosqlite:////config/ferelix.db" Mode="" Description="Database connection string. Default uses SQLite in /config directory. Can be replaced by a PostgreSQL connection string with asyncpg driver (postgresql+asyncpg://)." Type="Variable" Display="advanced" Required="false" Mask="false">sqlite+aiosqlite:////config/ferelix.db</Config>
+  <Config Name="Unraid notification API" Target="FERELIX_UNRAID_URL" Default="" Mode="" Description="Optional HTTPS GraphQL endpoint. Mount a notification-only API key file read-only at /run/secrets/unraid_api_key." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 </Container>

@@ -28,6 +28,13 @@ assert notices == ["server", "server"]
 app.toggle = lambda: notices.append("unexpected toggle")
 app.start_server()
 assert len(notices) == 2
+from pathlib import Path
+marker = Path("/run/ferelix-notices/admin-notice")
+marker.touch()
+app.check_notice()
+app.check_notice()
+assert notices[2:] == ["admin"]
+marker.unlink()
 PY
 
 # Replace dialogs, privilege prompts and the browser. Never click through a

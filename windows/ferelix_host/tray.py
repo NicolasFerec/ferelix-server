@@ -73,6 +73,7 @@ def count():
 
 class Tray:
     def __init__(self):
+        self.last_notice = time.time_ns()
         self.stopped = 0
         self.done = threading.Event()
         cls = gui.WNDCLASS()
@@ -112,7 +113,7 @@ class Tray:
         return 0
 
     def notify(self, hwnd, msg, wparam, event):
-        if event == wc.WM_LBUTTONDBLCLK:
+        if event in (wc.WM_LBUTTONDBLCLK, 0x405):  # NIN_BALLOONUSERCLICK
             threading.Thread(target=open_server, daemon=True).start()
         if event == wc.WM_RBUTTONUP:
             menu = gui.CreatePopupMenu()
@@ -160,6 +161,20 @@ class Tray:
                     gui.DestroyWindow(hwnd)
         return 0
 
+    def check_notice(self):
+        try:
+            stamp = int(host.request("notice"))
+        except (ValueError, win32api.error, TimeoutError):
+            return
+        if stamp > self.last_notice:
+            self.last_notice = stamp
+            gui.Shell_NotifyIcon(
+                gui.NIM_MODIFY,
+                (self.window, 1, gui.NIF_INFO, 0, 0, "",
+                 text("Nouvelle notification administrateur", "New admin notification"),
+                 10000, host.NAME, 1),
+            )
+
     def tick(self, hwnd, *_):
         if host.read("Rollback"):
             return 0
@@ -173,6 +188,7 @@ class Tray:
                 gui.DestroyWindow(hwnd)
         else:
             self.stopped = 0
+            self.check_notice()
             n = count()
             status = (
                 text("Démarrage…", "Starting…")

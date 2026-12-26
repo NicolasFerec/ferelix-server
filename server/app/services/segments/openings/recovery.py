@@ -60,7 +60,7 @@ def fingerprint_vote(target, references):
     votes = []
     words = np.asarray(target.points, dtype=np.uint32)
     for ref in references:
-        match = fp.compare(target, ref)
+        match = fp.compare_aligned(target, ref)
         if not match:
             continue
         a, b, c, d = match
@@ -81,7 +81,15 @@ def fingerprint_vote(target, references):
         distances = np.bitwise_count(x ^ y)
         if max(part.mean() for part in np.array_split(distances, 8)) <= 7:
             votes.append((a, b))
-    return consensus(votes)
+    marker = consensus(votes)
+    if marker and marker[0] <= 5:
+        marker[0] = 0
+    return marker
+
+
+def recovery_limit(episode):
+    # Allow a theme starting near the ten-minute mark to finish.
+    return min(740, int(episode["duration"] / 3))
 
 
 class Recovery:
@@ -117,6 +125,16 @@ class Recovery:
                     break
         return [signature(x, None)[0] for x in refs.values()]
 
+    def take_audio(self, episode):
+        limit = recovery_limit(episode)
+        samples = self.audio.pop(episode["episode"], None)
+        if samples is None:
+            return read((episode["path"], 0, limit))
+        buffered = len(samples) // 8000
+        if buffered < limit:
+            return np.concatenate((samples, read((episode["path"], buffered, limit))))
+        return samples[: limit * 8000]
+
     def rescue(self, episodes, results):
         missing = [e for e in episodes if not results[e["episode"]][0]]
         if not missing or len(missing) > len(episodes) / 3 or len(episodes) - len(missing) < 3:
@@ -128,10 +146,7 @@ class Recovery:
         for e in missing:
             i = e["episode"]
             try:
-                samples = self.audio.pop(i, None)
-                if samples is None:
-                    # An opening starting near the ten-minute horizon can straddle it.
-                    samples = read((e["path"], 0, min(740, int(e["duration"] / 3))))
+                samples = self.take_audio(e)
                 hits = []
                 if self.themes:
                     seq = detail(spectrum(samples))

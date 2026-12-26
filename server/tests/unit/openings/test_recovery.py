@@ -6,7 +6,7 @@ import pytest
 
 from app.models import MediaFile
 from app.services.segments import engine
-from app.services.segments.openings import recovery, visual
+from app.services.segments.openings import recovery, season, visual
 from app.services.segments.skipper14 import fingerprint as fp
 from app.services.transcoding.hardware import HardwareDevice
 
@@ -30,7 +30,7 @@ def test_old_theme_recovers_only_missing_marker_from_buffer():
     bank.themes[0].locate.return_value = [50, 80]
     bank.themes[1].locate.return_value = None
     bank.audio[1] = np.zeros(100 * 8000, dtype=np.int16)
-    group = [{"episode": i} for i in range(1, 5)]
+    group = [{"episode": i, "duration": 300, "path": "clip"} for i in range(1, 5)]
     results = {1: (None, "unconfirmed", 100), **{i: ([5, 35], "pilot", 100) for i in range(2, 5)}}
     with (
         patch.object(recovery, "read", side_effect=AssertionError),
@@ -55,6 +55,34 @@ def test_chromaprint_needs_independent_agreement_and_unique_position():
     assert recovery.fingerprint_vote(words(audio), [ref, other]) == pytest.approx([100.5 * fp.STEP, 399.5 * fp.STEP])
     audio[600:901] = audio[100:401]
     assert recovery.fingerprint_vote(words(audio), [ref, other]) is None
+
+
+def test_chromaprint_validates_exact_alignment_before_snapping_early_intro():
+    rng = np.random.default_rng(42)
+    audio = rng.integers(0, 2**32, 500, dtype=np.uint32)
+
+    def words(x):
+        points = tuple(map(int, x))
+        return fp.Print(points, {v: i for i, v in enumerate(points)})
+
+    target = words(audio)
+    refs = [words(audio[16:316]), words(audio[17:317])]
+    assert fp.compare(target, refs[0]) == pytest.approx((0, 315 * fp.STEP, 0, 299 * fp.STEP))
+    assert recovery.fingerprint_vote(target, refs) == pytest.approx([0, 315.5 * fp.STEP])
+
+
+def test_buffered_recovery_only_reads_missing_suffix_for_late_theme():
+    bank = recovery.Recovery()
+    theme = Mock()
+    theme.locate.side_effect = lambda seq, **kwargs: [620, 680] if len(seq) >= 680 * 8 else None
+    bank.themes = [theme]
+    bank.audio[1] = np.zeros(600 * 8000, dtype=np.int16)
+    group = [{"episode": i, "duration": 3000, "path": str(i)} for i in range(1, 5)]
+    results = {1: (None, "unconfirmed", 600), **{i: ([5, 65], "pilot", 100) for i in range(2, 5)}}
+    with patch.object(recovery, "read", return_value=np.zeros(140 * 8000, dtype=np.int16)) as decode:
+        bank.rescue(group, results)
+    decode.assert_called_once_with(("1", 600, 740))
+    assert results[1][0] == [620, 680]
 
 
 def test_video_verification_skips_unsupported_decoder_in_mixed_batch(tmp_path, monkeypatch):
@@ -85,3 +113,18 @@ def test_last_pass_uses_only_original_references_and_keeps_unmatched_episodes():
         assert decode.call_count == 6
         assert len(vote.call_args.args[1]) == 4
         assert vote.call_args.args[1] is vote.call_args_list[0].args[1]
+
+
+def test_recovery_reuses_audio_already_decoded_by_late_search():
+    bank = recovery.Recovery()
+    episode = {"path": "clip", "duration": 2700, "episode": 1}
+    motif = Mock(clips=[np.zeros((480, 16))], prelude=0)
+    motif.window.return_value = (0, 600)
+    motif.locate.return_value = None
+    with patch.object(season, "read", side_effect=[np.zeros(600 * 8000, "i2"), np.ones(300 * 8000, "i2")]):
+        assert season.search(episode, motif, bank) == (None, 900)
+    with patch.object(recovery, "read", side_effect=AssertionError):
+        samples = bank.take_audio(episode)
+    assert len(samples) == 740 * 8000
+    assert samples[600 * 8000 - 1] == 0
+    assert samples[600 * 8000 :].all()

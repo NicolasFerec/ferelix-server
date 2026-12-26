@@ -17,7 +17,7 @@ from .edges import fade_end, fade_start, prefix_matches, prelude, refine_edges, 
 from .hybrid import detect, load_model, read, spectrum
 from .motif import Motif, build, consensus
 from .network import Predictor
-from .recovery import Recovery, common_theme
+from .recovery import Recovery, common_theme, recovery_limit
 from .recurring import recurring
 from .sparse import scan, vote
 from .variants import recover
@@ -81,7 +81,7 @@ def learn(spec, markers, short, locked):
     ], motif
 
 
-def late_opening(ep, motif, spec):
+def late_opening(ep, motif, spec, *, buffered=None):
     # Only a long, confirmed template justifies reading beyond ten minutes.
     used = len(spec) // 2
     stop = min(1200, int(ep["duration"] / 3))
@@ -91,7 +91,10 @@ def late_opening(ep, motif, spec):
     start = max(0, used - (width + 7) // 8 - 2)
     # Stop reading once a complete, unambiguous theme is found.
     mid = min(stop, used + 300)
-    extra = spectrum(read((ep["path"], used, mid)))
+    samples = read((ep["path"], used, mid))
+    if buffered is not None:
+        buffered.append(samples[: (recovery_limit(ep) - used) * 8000])
+    extra = spectrum(samples)
     raw = np.concatenate((spec[start * 2 :], extra))
     seq = detail(raw)
     hit = prelude(raw, motif.locate(seq, allow_edits=False), motif.prelude)
@@ -173,9 +176,10 @@ def search(ep, motif, recovery):
         p = prelude(spec, motif.locate(detail(spec)), motif.prelude)
         if p:
             return p, limit
-    hit, scanned = late_opening(ep, motif, spec)
+    buffered = [audio]
+    hit, scanned = late_opening(ep, motif, spec, buffered=buffered)
     if not hit and len(recovery.audio) < 3:
-        recovery.audio[ep["episode"]] = audio
+        recovery.audio[ep["episode"]] = audio if len(buffered) == 1 else np.concatenate(buffered)
     return hit, scanned
 
 

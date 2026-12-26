@@ -98,9 +98,16 @@ async def _ending(file: MediaFile, film: bool, device: HardwareDevice | None) ->
     return Result(segments)
 
 
-def _manifest(files, season, numbers):
+def _manifest(files, season, numbers, device=None):
+    decoders = device.decoders if device and device.type == "nvidia" else set()
     return json.dumps([
-        {"path": str(Path(f.file_path).absolute()), "duration": f.duration, "season": season, "episode": n}
+        {
+            "path": str(Path(f.file_path).absolute()),
+            "duration": f.duration,
+            "season": season,
+            "episode": n,
+            "cuda_decode": not decoders or not f.codec or f.codec.lower() in decoders,
+        }
         for f, n in zip(files, numbers, strict=True)
     ]).encode()
 
@@ -116,7 +123,7 @@ async def _openings(files, season, device, episodes):
     ):
         return await analyze_openings(files, "intro", season, None, episodes)
 
-    payload = await asyncio.to_thread(_manifest, files, season, numbers)
+    payload = await asyncio.to_thread(_manifest, files, season, numbers, device)
     for target in [device, None] if device else [None]:
         try:
             markers = await _worker("openings", target, payload=payload, timeout=max(600, len(files) * 90))

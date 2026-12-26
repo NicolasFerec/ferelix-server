@@ -135,7 +135,7 @@ def refine(guesses, spec, pcm):
     return out
 
 
-async def detect(group, model, *, capture=None, chapter_mask=None):
+async def detect(group, model):
     if len({x["episode"] for x in group}) != 4 or len(group) != 4:
         raise ValueError("need four distinct episodes")
     if len({x["season"] for x in group}) != 1:
@@ -146,10 +146,9 @@ async def detect(group, model, *, capture=None, chapter_mask=None):
         ch, _ = await timing.embedded(SimpleNamespace(file_path=f["path"], duration=f["duration"]))
         part = timing.chapter(ch, f["duration"], "intro")
         chapters.append([part.start, part.end] if part else None)
-    if chapter_mask is not None:
-        chapter_mask.extend(bool(p) for p in chapters)
+    locked = list(map(bool, chapters))
     if all(chapters):
-        return chapters, [0] * 4
+        return chapters, [0] * 4, locked, [], []
     maxima = [min(600, int(x["duration"] / 4)) for x in group]
     pcm = [np.zeros(0, dtype="<i2") for _ in group]
     spec = [np.empty((0, 16, 16), dtype="f") for _ in group]
@@ -173,9 +172,7 @@ async def detect(group, model, *, capture=None, chapter_mask=None):
         details = [detail(a) for a in spec]
         short = recurring(details)
         if all(short) and build(details, short):
-            if capture is not None:
-                capture.extend(spec)
-            return short, limits
+            return short, limits, locked, spec, pcm
     stable = [p for p in candidates if p and p[1] < 165 and p[1] - p[0] >= 8]
     if len(stable) < 3 or np.ptp([p[1] - p[0] for p in stable]) > 8:
         limits = maxima
@@ -185,9 +182,7 @@ async def detect(group, model, *, capture=None, chapter_mask=None):
     if any(n * 8000 > len(a) for n, a in zip(limits, pcm, strict=True)):
         candidates = scan(limits)
     found = refine(candidates, spec, pcm)
-    if capture is not None:
-        capture.extend(spec)
-    return [ch or p for ch, p in zip(chapters, found, strict=True)], limits
+    return [ch or p for ch, p in zip(chapters, found, strict=True)], limits, locked, spec, pcm
 
 
 def confirm_prints(pcm, guesses, out):

@@ -14,8 +14,8 @@ FRAMES = 26
 PIXELS = 32 * 18
 
 
-def hardware_modes():
-    return (True, False) if os.getenv("FERELIX_INTRO_CUDA") == "1" else (False,)
+def hardware_modes(cuda_decode=True):
+    return (True, False) if cuda_decode and os.getenv("FERELIX_INTRO_CUDA") == "1" else (False,)
 
 
 def extract(path, times, cuda, *, count=FRAMES, fps=FPS):
@@ -81,13 +81,13 @@ def target_path(cache, key, times):
     return cache / (digest + ".gray")
 
 
-def sample(cache, key, path, times):
+def sample(cache, key, path, times, cuda_decode=True):
     target = target_path(cache, key, times)
     if target.exists():
         data = target.read_bytes()
         if len(data) == 2 * FRAMES * PIXELS:
             return np.frombuffer(data, "u1").reshape(len(times), FRAMES, PIXELS), "cached"
-    for cuda in hardware_modes():
+    for cuda in hardware_modes(cuda_decode):
         try:
             frames = extract(path, times, cuda)
         except OSError, ValueError, subprocess.SubprocessError:
@@ -184,16 +184,17 @@ def combined(cache, requests):
     if (
         hardware_modes()[0]
         and len(requests) == 2
-        and not any(target_path(cache, k, t).exists() for k, _, t in requests)
+        and all(r[3] for r in requests)
+        and not any(target_path(cache, k, t).exists() for k, _, t, _ in requests)
     ):
-        paths = [p for _, p, t in requests for _ in t]
-        times = [x for _, _, t in requests for x in t]
+        paths = [p for _, p, t, _ in requests for _ in t]
+        times = [x for _, _, t, _ in requests for x in t]
         try:
             batches = extract(paths, times, True).reshape(2, 2, FRAMES, PIXELS)
         except OSError, ValueError, subprocess.SubprocessError:
             pass
         else:
-            for (key, _, t), batch in zip(requests, batches, strict=True):
+            for (key, _, t, _), batch in zip(requests, batches, strict=True):
                 with tempfile.NamedTemporaryFile(dir=cache, delete=False) as f:
                     f.write(batch.tobytes())
                 Path(f.name).replace(target_path(cache, key, t))
@@ -204,14 +205,14 @@ def combined(cache, requests):
 SHORT_FPS = 8
 
 
-def short_images(cache, key, path, left):
+def short_images(cache, key, path, left, cuda_decode=True):
     target = target_path(cache, key, ("short", left))
     count = 10 * SHORT_FPS
     if target.exists():
         a = np.frombuffer(target.read_bytes(), "u1")
         if a.size == count * PIXELS:
             return a.reshape(count, PIXELS), "cached"
-    for cuda in hardware_modes():
+    for cuda in hardware_modes(cuda_decode):
         try:
             a = extract(path, [left], cuda, count=count, fps=SHORT_FPS)[0]
         except OSError, ValueError, subprocess.SubprocessError:
@@ -298,11 +299,11 @@ class Verification:
                 self.short[i] = (
                     marker,
                     left,
-                    self.pool.submit(short_images, self.cache, key, item["path"], left),
+                    self.pool.submit(short_images, self.cache, key, item["path"], left, item.get("cuda_decode", True)),
                 )
         elif marker and marker[1] - marker[0] >= 8:
             i = item["episode"]
-            self.jobs[i] = (marker, (key, item["path"], windows(marker)))
+            self.jobs[i] = (marker, (key, item["path"], windows(marker), item.get("cuda_decode", True)))
             if len(self.jobs) == 4:
                 self.probes = self.submit(list(self.jobs))
 

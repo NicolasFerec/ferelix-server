@@ -332,3 +332,27 @@ it("shows a resumed movie's remaining minute only in the resume row", async () =
     expect(details()).toEqual(["1999", "2h00", "83%"]);
     view.unmount();
 });
+
+it("shows a series portrait and the episode number for a saved episode on home", () => {
+    const view = mount(MediaCard, {
+        props: {
+            mediaFile: {
+                id: 8,
+                file_name: "Episode.mkv",
+                item_id: 17,
+                item_kind: "episode",
+                title: "Pilot",
+                season_number: 8,
+                episode_number: 2,
+                poster_url: "/still.jpg",
+                series_preview: { title: "Outlander", poster_url: "/series.jpg" },
+            } as never,
+        },
+        global,
+    });
+    expect(view.get("h3").text()).toBe("Outlander");
+    expect(view.get("p").text()).toContain("items.episodeNumber");
+    expect(view.get("a").classes()).toContain("aspect-2/3");
+    expect(view.get("img").attributes("src")).toBe("/series.jpg");
+    view.unmount();
+});

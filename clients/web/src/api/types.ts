@@ -5310,6 +5310,11 @@ export interface components {
             item_id?: number | null;
             /** Item Kind */
             item_kind?: string | null;
+            series_preview?: components["schemas"]["SeriesPreview"] | null;
+            /** Season Number */
+            season_number?: number | null;
+            /** Episode Number */
+            episode_number?: number | null;
             /** Metadata Status */
             metadata_status?: string | null;
             /** Title */
@@ -5369,6 +5374,11 @@ export interface components {
             item_id?: number | null;
             /** Item Kind */
             item_kind?: string | null;
+            series_preview?: components["schemas"]["SeriesPreview"] | null;
+            /** Season Number */
+            season_number?: number | null;
+            /** Episode Number */
+            episode_number?: number | null;
             /** Metadata Status */
             metadata_status?: string | null;
             /** Title */

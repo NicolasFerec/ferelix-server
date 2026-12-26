@@ -16,7 +16,7 @@ import PosterOverlay from "./PosterOverlay.vue";
 import SeriesStatusBanner from "./SeriesStatusBanner.vue";
 
 const {locale,t}=useI18n();
-const props=defineProps<{item:Card;returnTo?:string;showKind?:boolean;resumeRow?:boolean;seasonContext?:boolean}>();
+const props=defineProps<{item:Card;portrait?:boolean;returnTo?:string;showKind?:boolean;resumeRow?:boolean;seasonContext?:boolean}>();
 const remainingMinutes = computed(() => {
   if (!props.resumeRow) return 0;
   const item = props.item;
@@ -83,7 +83,7 @@ async function continueContainer(router: Router) {
 <template>
   <article class="item-card group/card relative min-w-0">
     <div class="poster-surface group/poster relative rounded-sm">
-      <RouterLink :to="destination" @click="emit('opened')" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' && !item.series_preview ? 'aspect-video' : 'aspect-2/3'">
+      <RouterLink :to="destination" @click="emit('opened')" :aria-label="detailLabel" class="relative block overflow-hidden rounded-sm bg-black" :class="item.kind === 'episode' && !portrait && !item.series_preview ? 'aspect-video' : 'aspect-2/3'">
         <PosterImage :src="poster" />
         <span v-if="item.availability === 'missing'" class="poster-banner text-orange-300">{{ $t('reader.unavailable') }}</span>
         <span v-else-if="item.availability !== 'available'" class="absolute top-2 group-has-[.poster-banner]/poster:top-10 left-2 max-w-[calc(100%-3.5rem)] group-has-[.poster-surface:hover]/select:left-8 group-has-[.poster-select:hover]/select:left-8 group-focus-within/select:left-8 [@media(hover:none)]:left-8 rounded-sm bg-black/75 px-2 py-1 text-xs text-gray-200">{{ $t(`items.availability.${item.availability}`) }}</span>

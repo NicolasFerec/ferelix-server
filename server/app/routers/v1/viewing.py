@@ -93,7 +93,9 @@ async def get_next_up_items(
     session: Annotated[AsyncSession, Depends(get_session)],
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
 ) -> list[ItemCardSchema]:
-    return await _choice_cards(session, user.id, await next_up_choices(session, user.id, limit))
+    cards = await _choice_cards(session, user.id, await next_up_choices(session, user.id, limit))
+    await add_series_previews(session, cards)
+    return cards
 
 
 @router.put("/{item_id}/watch-state", response_model=WatchStateSchema)

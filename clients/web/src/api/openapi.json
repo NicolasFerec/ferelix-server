@@ -19536,6 +19536,38 @@
             ],
             "title": "Item Kind"
           },
+          "series_preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "season_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Number"
+          },
+          "episode_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episode Number"
+          },
           "metadata_status": {
             "anyOf": [
               {
@@ -19735,6 +19767,38 @@
               }
             ],
             "title": "Item Kind"
+          },
+          "series_preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "season_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Number"
+          },
+          "episode_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episode Number"
           },
           "metadata_status": {
             "anyOf": [

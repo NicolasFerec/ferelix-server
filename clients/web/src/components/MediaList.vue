@@ -21,6 +21,7 @@ const emit = defineEmits<{ changed: []; opened: []; selecting: [active: boolean]
 const route = useRoute();
 const entries = computed(() => props.items.map(item => ({
   item,
+  portrait: route?.name === "home" || !!item.series_preview,
   id: "file_name" in item ? item.item_id : item.remote || item.remote_movie_id ? null : item.id,
   watched: "file_name" in item ? item.watched ?? item.user_view?.watched ?? false : item.watched,
   title: "file_name" in item ? item.title || item.file_name : item.title,
@@ -36,17 +37,17 @@ watch(() => route?.fullPath, clear);
 </script>
 
 <template>
-  <div v-for="({ item, id, title }, index) in entries" :key="('file_name' in item ? 'file:' : 'item:') + item.id" class="group/select relative min-w-0"
+  <div v-for="({ item, id, title, portrait }, index) in entries" :key="('file_name' in item ? 'file:' : 'item:') + item.id" class="group/select relative min-w-0"
     :class="{ 'poster-tile': horizontal, 'select-none': active }">
     <span v-if="id && reported?.includes(id)" class="pointer-events-none absolute right-2 top-2 z-10 rounded bg-black/80 px-2 text-amber-300" :title="$t('community.known')">⚠</span>
     <div :inert="active && !!id" :class="{ 'opacity-70': id && active && !displayed.has(id) }">
       <slot v-if="!('file_name' in item)" name="editorial" :item="item" :index="index">
-      <ItemCard :resume-row="resumeRow" @opened="emit('opened')" :item="item" :return-to="route?.fullPath" :show-kind="showKind" :season-context="seasonContext"
+      <ItemCard :portrait="portrait" :resume-row="resumeRow" @opened="emit('opened')" :item="item" :return-to="route?.fullPath" :show-kind="showKind" :season-context="seasonContext"
         @changed="emit('changed')">
         <template #poster><slot name="poster" :item="item" /></template>
       </ItemCard>
       </slot>
-      <MediaCard v-else :media-file="item" :source-library-id="sourceLibraryId" :return-to="route?.fullPath"
+      <MediaCard v-else :portrait="portrait" :media-file="item" :source-library-id="sourceLibraryId" :return-to="route?.fullPath"
         @changed="emit('changed')" />
       <slot name="caption" :item="item" :index="index" />
     </div>
@@ -57,7 +58,7 @@ watch(() => route?.fullPath, clear);
       @click.stop="choose(id, $event)">
       <span v-if="displayed.has(id)" class="absolute inset-x-0 top-0 rounded-sm ring-2 ring-inset ring-primary-400 data-preview:bg-primary-500/20"
         :data-preview="!selected.has(id) || undefined"
-        :class="('file_name' in item ? item.item_kind : item.kind) === 'episode' ? 'aspect-video' : 'aspect-2/3'" />
+        :class="!portrait && ('file_name' in item ? item.item_kind : item.kind) === 'episode' ? 'aspect-video' : 'aspect-2/3'" />
       <span class="absolute left-2 top-2 grid size-3.5 place-items-center rounded-full border-[1.5px] shadow-md"
         :class="[active && 'group-has-[.poster-banner]/select:top-10', displayed.has(id) ? 'border-primary-400 bg-primary-600 text-white' : 'border-white/80 bg-black/50 hover:border-white']">
         <svg v-if="displayed.has(id)" aria-hidden="true" class="size-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg>

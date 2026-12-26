@@ -11,6 +11,7 @@ from app.services.track_technologies import audio_technologies, video_technologi
 
 from .base import Base
 from .media_view import MediaViewSchema
+from .metadata import SeriesPreview
 
 
 class MediaFile(Base):
@@ -74,6 +75,9 @@ class MediaCardSchema(BaseModel):
     id: int
     item_id: int | None = None
     item_kind: str | None = None
+    series_preview: SeriesPreview | None = None
+    season_number: int | None = None
+    episode_number: int | None = None
     metadata_status: str | None = None
     title: str | None = None
     year: int | None = None

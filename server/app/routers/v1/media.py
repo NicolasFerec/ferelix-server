@@ -42,7 +42,7 @@ from app.services.catalogue import (
     watchlist_membership,
 )
 from app.services.catalogue_filters import CatalogueRow
-from app.services.item_catalogue import enrich_file_cards
+from app.services.item_catalogue import add_home_file_previews, enrich_file_cards
 from app.services.library_paths import library_file_filter
 from app.services.media_access import require_owned_playback_session
 from app.services.playback_preferences import resolve_playback_tracks
@@ -274,9 +274,11 @@ async def get_watchlist(
             raise HTTPException(status_code=422, detail="Use either skip or after_id")
         query = query.where(MediaFile.id > after_id)
     result = await session.execute(query.order_by(MediaFile.id).offset(skip).limit(limit))
-    return await enrich_file_cards(
+    cards = await enrich_file_cards(
         session, user.id, [media_card(media_file, view, in_watchlist) for media_file, view, in_watchlist in result]
     )
+    await add_home_file_previews(session, cards)
+    return cards
 
 
 @router.put("/users/me/watchlist/{media_id}", response_model=WatchlistState)
@@ -455,6 +457,9 @@ async def get_homepage_rows(
     row_libraries = [(row, library) for row, library in result.unique().all()]
     seeds = row_seeds(row_libraries, user.id, seed)
     cards = await recommendation_cards(session, user.id, row_libraries, seeds)
+    await add_home_file_previews(
+        session, [card for group in cards.values() for card in group if isinstance(card, MediaCardSchema)]
+    )
     rows = []
 
     for recommendation_row, library in row_libraries:

@@ -61,9 +61,10 @@ internal fun ShelfPrefetch(
     state: LazyListState,
     active: State<Boolean>,
     layout: ShelfLayout,
+    home: Boolean,
 ) {
     val density = LocalDensity.current
-    LaunchedEffect(api, cards, state, density, layout, active.value) {
+    LaunchedEffect(api, cards, state, density, layout, home, active.value) {
         if (!active.value) return@LaunchedEffect
         val pending = mutableMapOf<Int, Job>()
         snapshotFlow {
@@ -87,7 +88,7 @@ internal fun ShelfPrefetch(
                     val card = cards.getOrNull(index) ?: continue
                     pending[index] =
                         launch(Dispatchers.IO) {
-                            val info = card.posterInfo()
+                            val info = card.posterInfo(home)
                             val width = density.artworkWidth(layout.width(info))
                             val url = api.art(card.cardPath(info, width)) ?: return@launch
                             val request =

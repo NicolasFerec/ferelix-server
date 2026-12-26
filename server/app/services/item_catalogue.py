@@ -243,6 +243,35 @@ async def _container_states(session: AsyncSession, user_id: int, ids: Sequence[i
     return {row[0]: (row[1], row[2], row[3]) for row in rows}
 
 
+async def add_home_file_previews(session: AsyncSession, cards: list[MediaCardSchema]) -> None:
+    """Preserve file IDs and playback for saved episodes and custom home rows."""
+    ids = {card.item_id for card in cards if card.item_kind == "episode" and card.item_id}
+    if not ids:
+        return
+    episode = aliased(MediaItem)
+    rows = await session.execute(
+        select(
+            episode.id,
+            episode.season_number,
+            episode.episode_number,
+            MediaItem.title,
+            MediaItem.original_title,
+            Artwork,
+        )
+        .select_from(MediaItem)
+        .join(episode, episode.series_id == MediaItem.id)
+        .outerjoin(Artwork, and_(Artwork.item_id == MediaItem.id, Artwork.role == "poster"))
+        .where(episode.id.in_(ids), MediaItem.kind == "series", visible_item_filter())
+    )
+    by_episode = {row[0]: row[1:] for row in rows}
+    for card in cards:
+        if card.item_id and card.item_id in by_episode:
+            card.season_number, card.episode_number, title, original, art = by_episode[card.item_id]
+            card.series_preview = SeriesPreview(
+                title=display_title(title, original), poster_url=artwork_url(art) if art else None
+            )
+
+
 async def add_series_previews(session: AsyncSession, cards: list[ItemCardSchema]) -> None:
     series_ids = {card.series_id for card in cards if card.kind == "episode" and card.series_id}
     if not series_ids:

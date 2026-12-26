@@ -36,12 +36,12 @@ internal fun Obj.detailSeriesPoster(): String? =
 
 data class PosterInfo(val title: String, val url: String, val landscape: Boolean)
 
-internal fun Obj.posterInfo(): PosterInfo {
+internal fun Obj.posterInfo(home: Boolean = false): PosterInfo {
     val episode = str("kind") == "episode"
-    val series = if (episode) obj("series_preview") else null
+    val series = if (episode || str("item_kind") == "episode") obj("series_preview") else null
     if (series != null && series.title.isNotBlank())
         return PosterInfo(series.title, series.poster, false)
-    return PosterInfo(title, poster, episode)
+    return PosterInfo(title, poster, episode && !home)
 }
 
 @Composable
@@ -208,6 +208,7 @@ fun Shelf(
     browse: Obj? = null,
     context: PosterContext = PosterContext.Catalogue,
     selectOnly: Boolean = false,
+    home: Boolean = false,
     open: (Obj) -> Unit,
 ) {
     val layout = shelfLayout()
@@ -223,7 +224,7 @@ fun Shelf(
     var selected by rememberSaveable { mutableStateOf("") }
     val row = rememberLazyListState()
     val active = remember { mutableStateOf(false) }
-    ShelfPrefetch(api, items, row, active, layout)
+    ShelfPrefetch(api, items, row, active, layout, home)
     CatalogueRow(
         Modifier.fillMaxWidth()
             .onFocusChanged { active.value = it.hasFocus }
@@ -234,7 +235,7 @@ fun Shelf(
         contentPadding = layout.padding,
     ) {
         items(items, key = { it.identity }) { card ->
-            val info = card.posterInfo()
+            val info = card.posterInfo(home)
             val width = layout.width(info)
             var mod = Modifier.width(width)
             if (
@@ -289,6 +290,7 @@ fun Home(api: Api, account: AccountMenu, go: (String) -> Unit, open: (Obj) -> Un
                             row.name,
                             row.cards,
                             restore = last == row.key,
+                            home = true,
                             browse =
                                 row.browse?.let { rowLink ->
                                     val library = libraries.firstOrNull {

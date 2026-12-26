@@ -8,7 +8,7 @@ from typing import Literal
 import pytest
 from sqlalchemy import event, select
 
-from app.models import Library, MediaFile, MediaView, Settings
+from app.models import Artwork, Library, MediaFile, MediaView, Settings
 from app.models.metadata import MediaItem, MediaItemFile, UserItemState
 from app.services.continuation import next_up_choices, resolve_continuation, resume_choices
 from app.services.item_catalogue import item_cards
@@ -441,13 +441,23 @@ async def test_next_up_fills_missing_prefix_and_respects_new_releases(db_session
         )
         for i, collection in enumerate(collections)
     ]
-    db_session.add_all(movies)
+    predecessors = [
+        MediaItem(
+            kind="movie",
+            title=f"First {i}",
+            metadata_library_id=root.metadata_library_id,
+            collection_id=collection.id,
+            release_date=date(2019, 1, 1),
+        )
+        for i, collection in enumerate(collections)
+    ]
+    db_session.add_all(movies + predecessors)
     await db_session.flush()
     db_session.add_all(
         UserItemState(
-            user_id=test_user.id, item_id=movie.id, watched=False, last_activity_at=now - timedelta(hours=i + 1)
+            user_id=test_user.id, item_id=movie.id, watched=True, last_activity_at=now - timedelta(hours=i + 1)
         )
-        for i, movie in enumerate(movies)
+        for i, movie in enumerate(predecessors)
     )
     for i, existing in zip((0, 96, 97), files, strict=True):
         file = MediaFile(
@@ -713,3 +723,73 @@ async def test_remote_episode_watched_state_and_filters(db_session, series, test
     metric = collection_metric("progress", test_user.id)
     ratio = await db_session.scalar(select(metric.c.metric).where(metric.c.collection_id == collection.id))
     assert ratio == pytest.approx(1 if watched else 0.75)
+
+
+async def test_home_next_up_starts_after_latest_watched_season_and_keeps_episode_identity(
+    client, db_session, auth_headers, test_user, series
+):
+    root, season, episodes, files = series
+    root.title = "Outlander"
+    season.season_number = 8
+    for episode in episodes:
+        episode.season_number = 8
+    for number in range(1, 8):
+        earlier = MediaItem(
+            kind="season",
+            season_number=number,
+            parent_id=root.id,
+            series_id=root.id,
+            metadata_library_id=root.metadata_library_id,
+            hierarchy_complete=True,
+            order_confirmed=True,
+        )
+        db_session.add(earlier)
+        await db_session.flush()
+        db_session.add(
+            MediaItem(
+                kind="episode",
+                season_number=number,
+                episode_number=1,
+                parent_id=earlier.id,
+                series_id=root.id,
+                metadata_library_id=root.metadata_library_id,
+            )
+        )
+    db_session.add(Artwork(item_id=root.id, role="poster", path="poster.jpg", sha256="abc", source="local"))
+    db_session.add(
+        UserItemState(user_id=test_user.id, item_id=episodes[0].id, watched=True, last_activity_at=datetime.now())
+    )
+    await db_session.commit()
+    [card] = (await client.get("/api/v1/items/next-up", headers=auth_headers)).json()
+    assert (card["id"], card["playable_file_id"]) == (episodes[1].id, files[1].id)
+    assert (card["season_number"], card["episode_number"]) == (8, 2)
+    assert card["series_preview"] == {
+        "title": "Outlander",
+        "poster_url": f"/api/v1/items/{root.id}/images/poster?v=abc",
+    }
+    assert (await client.put(f"/api/v1/users/me/watchlist/{files[1].id}", headers=auth_headers)).status_code == 200
+    [saved] = (await client.get("/api/v1/users/me/watchlist", headers=auth_headers)).json()
+    assert (saved["id"], saved["series_preview"], saved["season_number"], saved["episode_number"]) == (
+        files[1].id,
+        card["series_preview"],
+        8,
+        2,
+    )
+
+
+async def test_next_up_uses_activity_then_episode_order_and_never_wraps(db_session, test_user, series):
+    _, _, episodes, _ = series
+    now = datetime.now()
+    first = UserItemState(user_id=test_user.id, item_id=episodes[0].id, watched=True, last_activity_at=now)
+    last = UserItemState(
+        user_id=test_user.id, item_id=episodes[2].id, watched=True, last_activity_at=now - timedelta(days=1)
+    )
+    db_session.add_all([first, last])
+    await db_session.commit()
+    assert [c.item_id for c in await next_up_choices(db_session, test_user.id)] == [episodes[1].id]
+    last.last_activity_at = now
+    await db_session.commit()
+    assert not await next_up_choices(db_session, test_user.id)
+    first.watched = last.watched = False
+    await db_session.commit()
+    assert not await next_up_choices(db_session, test_user.id)

@@ -156,6 +156,10 @@ def choose_logical_target(
         target = next((item for item in leaves if item.id not in watched), None)
         if root.kind == "movie":
             target = root  # Explicitly continuing a standalone movie also supports rewatching.
+    return _target_choice(leaves, target)
+
+
+def _target_choice(leaves: list[SequenceMember], target: SequenceMember | None) -> ContinuationChoice:
     if target and target.kind == "episode" and target.season_number is None:
         index = leaves.index(target)
         if index and target.episode_number != (leaves[index - 1].episode_number or 0) + 1:
@@ -436,6 +440,7 @@ async def next_up_choices(
         .join(UserItemState, UserItemState.item_id == MediaItem.id)
         .where(
             UserItemState.user_id == user_id,
+            UserItemState.watched.is_(True),
             UserItemState.last_activity_at.is_not(None),
             root_id.is_not(None),
             visible_item_filter(),
@@ -514,6 +519,21 @@ async def _ready_choices(
     return ready[:limit]
 
 
+def _next_unseen(root: MediaItem, items: list[SequenceMember], watched: dict[int, datetime]) -> ContinuationChoice:
+    leaves = ordered_leaves(root, items)
+    if not leaves:
+        return ContinuationChoice("unknown_order")
+    # Bulk changes share a timestamp. Break ties in episode or release order.
+    anchor = max(
+        ((watched[item.id], i) for i, item in enumerate(leaves) if item.id in watched),
+        default=None,
+    )
+    if anchor is None:
+        return ContinuationChoice("complete")
+    target = next((item for item in leaves[anchor[1] + 1 :] if item.id not in watched), None)
+    return _target_choice(leaves, target)
+
+
 async def _next_batch(
     session: AsyncSession,
     user_id: int,
@@ -529,19 +549,19 @@ async def _next_batch(
         )
     )
     items = []
-    watched = set()
+    watched = {}
     for row in await session.execute(
-        select(*_ORDER_FIELDS, UserItemState.watched)
+        select(*_ORDER_FIELDS, UserItemState.watched, UserItemState.last_activity_at)
         .outerjoin(UserItemState, and_(UserItemState.item_id == MediaItem.id, UserItemState.user_id == user_id))
         .where(
             or_(MediaItem.series_id.in_(batch), MediaItem.collection_id.in_(batch), MediaItem.parent_id.in_(batch)),
             visible_item_filter(),
         )
     ):
-        item = OrderEntry(*row[:-1])
+        item = OrderEntry(*row[:-2])
         items.append(item)
-        if row[-1]:
-            watched.add(item.id)
+        if row[-2]:
+            watched[item.id] = row[-1] or datetime.min
     candidates = []
     by_id = {item.id: item for item in items}
     roots_by_id = {root.id: root for root in roots}
@@ -558,7 +578,7 @@ async def _next_batch(
         if root_id in children_by_root:
             children_by_root[root_id].append(slot)
     for root in roots:
-        choice = choose_logical_target(root, children_by_root[root.id], watched, root, "continue")
+        choice = _next_unseen(root, children_by_root[root.id], watched)
         selected = by_id.get(choice.item_id) if choice.item_id is not None else None
         if selected is None:
             continue

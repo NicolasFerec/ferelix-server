@@ -13825,6 +13825,74 @@
         }
       }
     },
+    "/api/v1/dashboard/segments/items/{item_id}": {
+      "post": {
+        "tags": [
+          "segments"
+        ],
+        "summary": "Analyze Item",
+        "description": "Schedule enabled detectors on one movie, season or series, even during automatic pause.",
+        "operationId": "analyze_item_api_v1_dashboard_segments_items__item_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Api Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Analyze Item Api V1 Dashboard Segments Items  Item Id  Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health Check",
@@ -15896,6 +15964,11 @@
           "paused": {
             "type": "boolean",
             "title": "Paused"
+          },
+          "manual_pending": {
+            "type": "integer",
+            "title": "Manual Pending",
+            "default": 0
           },
           "pending": {
             "type": "integer",

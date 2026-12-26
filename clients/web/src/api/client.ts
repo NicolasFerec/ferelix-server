@@ -2063,6 +2063,8 @@ export type SegmentConfig = Schema["AnalysisConfig"];
 export type SegmentStatus = Schema["AnalysisStatus"];
 export type SegmentAction = "pause" | "resume" | "retry" | "missing" | "rescan";
 export const segmentsApi = {
+    analyze: (item_id: number) =>
+        result(client.POST("/api/v1/dashboard/segments/items/{item_id}", { params: { path: { item_id } } })),
     status: (signal?: AbortSignal) => result(client.GET("/api/v1/dashboard/segments", { signal })),
     update: (body: SegmentConfig) =>
         result(client.PUT("/api/v1/dashboard/segments", { body, params: { query: { action: "settings" } } })),

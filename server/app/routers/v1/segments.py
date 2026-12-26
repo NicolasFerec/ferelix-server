@@ -4,14 +4,14 @@ import asyncio
 from time import time
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import String, case, cast, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import get_current_active_user, require_admin
-from app.models import Library, User
+from app.models import Library, MediaItem, User
 from app.models.segments import (
     KINDS,
     Analysis,
@@ -46,6 +46,7 @@ async def save_preferences(body: SkipPreferences, session: DB, user: Viewer) -> 
 class DetectionTask(BaseModel):
     enabled: bool
     paused: bool
+    manual_pending: int = 0
     pending: int = 0
     done: int = 0
     errors: int = 0
@@ -100,11 +101,12 @@ async def status(session: DB, _: Admin) -> AnalysisStatus:
             func.sum(Analysis.elapsed),
             func.sum(case((cast(Analysis.segments, String) != "[]", 1), else_=0)),
             func.max(Analysis.error),
+            func.sum(case((Analysis.priority == queue.MANUAL, 1), else_=0)),
         )
         .where(queue.eligible(cfg))
         .group_by(Analysis.kind, Analysis.state)
     )
-    for kind, state, count, elapsed, found, error in totals:
+    for kind, state, count, elapsed, found, error, manual in totals:
         task = tasks[kind]
         if state == "done":
             task.done = count
@@ -114,6 +116,7 @@ async def status(session: DB, _: Admin) -> AnalysisStatus:
             task.last_error = error
         else:
             task.pending = count
+            task.manual_pending = manual
         task.seconds += elapsed
     if tasks["intro"].enabled and queue.audio_unavailable:
         tasks["intro"].last_error = "FFmpeg · Chromaprint"
@@ -154,6 +157,8 @@ async def _apply(
         elif settings.expedite_kind != kind:
             settings.expedite_kind = None
         settings.expedite = True
+    if action == "pause":
+        await session.execute(update(Analysis).where(scope, Analysis.priority == queue.MANUAL).values(priority=1))
     if action == "rescan":
         await session.execute(delete(Analysis).where(scope))
     if action in ("retry", "missing"):
@@ -161,7 +166,11 @@ async def _apply(
             update(Analysis).where(scope, Analysis.state == "error").values(state="pending", error=None, priority=1)
         )
     if action == "missing":
-        await session.execute(update(Analysis).where(scope, Analysis.state == "pending").values(priority=1))
+        await session.execute(
+            update(Analysis)
+            .where(scope, Analysis.state == "pending", Analysis.priority != queue.MANUAL)
+            .values(priority=1)
+        )
     settings.config = cfg.model_dump()
     await session.commit()
     affected = (kind,) if kind else KINDS
@@ -215,3 +224,19 @@ async def control(
                 cfg.paused = False
                 cfg.paused_kinds = sorted(paused)
         return await _apply(session, settings, cfg, action, kind)
+
+
+@router.post("/dashboard/segments/items/{item_id}")
+async def analyze_item(item_id: int, session: DB, _: Admin) -> dict[str, int]:
+    """Schedule enabled detectors on one movie, season or series, even during automatic pause."""
+    async with _controls:
+        item = await session.get(MediaItem, item_id)
+        if not item or item.kind not in ("movie", "series", "season"):
+            raise HTTPException(404, "Unknown analysis target")
+        settings = await queue.ensure_settings(session)
+        counts = await queue.enqueue_item(session, item, AnalysisConfig.model_validate(settings.config))
+        if not any(counts.values()):
+            raise HTTPException(409, "No eligible files or detection disabled")
+        await session.commit()
+        queue.wake.set()
+        return counts

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic, time
 
-from sqlalchemy import and_, delete, func, literal, or_, select, update
+from sqlalchemy import and_, case, delete, func, literal, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
@@ -25,6 +25,7 @@ from . import engine
 
 # The player still requires explicit opt-in for each kind.
 AUTOMATIC_KINDS = frozenset({"intro", "credits"})
+MANUAL = 2  # 0 = nightly backlog, 1 = new or expedited, 2 = explicit item request
 INTRO_VERSION = "23"
 CREDITS_VERSION = "22"
 wake = asyncio.Event()
@@ -117,7 +118,9 @@ async def read_segments(db: AsyncSession, file: MediaFile) -> list[MediaSegment]
         return []
     rows = await db.execute(
         select(Analysis.kind, Analysis.segments, Analysis.version).where(
-            Analysis.file_id == file.id, Analysis.state == "done", eligible(cfg)
+            Analysis.file_id == file.id,
+            or_(Analysis.state == "done", and_(Analysis.state == "pending", Analysis.priority == MANUAL)),
+            eligible(cfg),
         )
     )
     result = {}
@@ -143,15 +146,8 @@ async def inventory(db: AsyncSession, query):
                 yield row
 
 
-async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisConfig):
-    # No fingerprint or media payloads in the inventory pass.
-    existing = {
-        (i, k): (v, s, e)
-        for i, k, v, s, e in await db.execute(
-            select(Analysis.file_id, Analysis.kind, Analysis.version, Analysis.season, Analysis.episode)
-        )
-    }
-    query = (
+def inventory_query(cfg: AnalysisConfig):
+    return (
         select(
             MediaFile,
             MediaItem.kind,
@@ -179,6 +175,71 @@ async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisC
         )
         .order_by(MediaFile.id, MediaItem.id)
     )
+
+
+async def enqueue_item(db: AsyncSession, item: MediaItem, cfg: AnalysisConfig) -> dict[str, int]:
+    """Only queue local files under the requested hierarchy. Never resume the backlog."""
+    scope = {
+        "movie": MediaItem.id == item.id,
+        "series": MediaItem.series_id == item.id,
+        "season": MediaItem.parent_id == item.id,
+    }[item.kind]
+    query = inventory_query(cfg).where(
+        scope,
+        MediaItem.metadata_library_id == item.metadata_library_id,
+        MediaItem.kind == ("movie" if item.kind == "movie" else "episode"),
+    )
+    counts = {"intro": 0, "credits": 0}
+    rows = []
+    async for file, kind, intros, credits, series, number, episode in inventory(db, query):
+        season = f"{series}/{number}" if series and kind == "episode" and number is not None else ""
+        for feature, allowed in (("intro", intros and season and episode is not None), ("credits", credits)):
+            if not allowed:
+                continue
+            rows.append({
+                "file_id": file.id,
+                "kind": feature,
+                "version": stamp(file, feature),
+                "season": season,
+                "episode": episode or 0,
+                "priority": MANUAL,
+                "rank": int(episode in (2, 3, 4)),
+                "state": "pending",
+            })
+            counts[feature] += 1
+    if rows:
+        stmt = insert(Analysis)
+        await db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[Analysis.file_id, Analysis.kind],
+                set_={
+                    **{
+                        k: getattr(stmt.excluded, k)
+                        for k in ("version", "season", "episode", "priority", "rank", "state")
+                    },
+                    "error": None,
+                    "elapsed": 0,
+                    "device": "",
+                    "fingerprint": None,
+                    "segments": case(
+                        (Analysis.version == stmt.excluded.version, Analysis.segments), else_=stmt.excluded.segments
+                    ),
+                },
+            ),
+            rows,
+        )
+    return counts
+
+
+async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisConfig):
+    # No fingerprint or media payloads in the inventory pass.
+    existing = {
+        (i, k): (v, s, e)
+        for i, k, v, s, e in await db.execute(
+            select(Analysis.file_id, Analysis.kind, Analysis.version, Analysis.season, Analysis.episode)
+        )
+    }
+    query = inventory_query(cfg)
     async for file, kind, intros, credits, series, season_number, episode in inventory(db, query):
         group = f"{series}/{season_number}" if series and kind == "episode" and season_number is not None else ""
         for feature, allowed in (("intro", intros), ("credits", credits)):
@@ -253,6 +314,8 @@ async def group(db: AsyncSession, row: Analysis, cfg: AnalysisConfig | None = No
         .where(Analysis.kind == row.kind, scope, visible_media_filter(), eligible(cfg or AnalysisConfig()))
         .order_by(Analysis.episode, Analysis.file_id)
     )
+    if row.priority == MANUAL:
+        query = query.where(Analysis.priority == MANUAL)
     return [(job, source) for job, source in await db.execute(query) if job.version == stamp(source, job.kind)]
 
 
@@ -267,7 +330,7 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
         return
 
     def snapshot(rows):
-        return [(j.file_id, j.version, j.season, j.episode, f.file_path) for j, f in rows]
+        return [(j.file_id, j.version, j.season, j.episode, j.priority, f.file_path) for j, f in rows]
 
     device = gpu(cfg) if cfg.acceleration != "cpu" else None
     if device:
@@ -303,6 +366,11 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
                 result = results[job.file_id]
                 if result.error and job.state == "done":
                     continue
+                if job.priority == MANUAL:
+                    job.priority = 1
+                    if result.error and job.segments:
+                        job.state = "done"
+                        continue
                 job.state = "error" if result.error else "done"
                 job.error = result.error
                 job.segments = [part.model_dump() for part in result.segments]
@@ -318,7 +386,7 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
 
 
 async def next_jobs(db: AsyncSession, cfg: AnalysisConfig, first: str = "intro", ready: set[str] | None = None):
-    if cfg.paused or not cfg.enabled:
+    if not cfg.enabled:
         return []
     query = (
         select(Analysis, MediaFile)
@@ -338,11 +406,12 @@ async def next_jobs(db: AsyncSession, cfg: AnalysisConfig, first: str = "intro",
     candidates = []
     limit = min(video_budget.limit, cfg.workers)
     for kind in KINDS:
-        if kind in cfg.paused_kinds:
-            continue
+        candidates_query = query.where(Analysis.kind == kind)
+        if cfg.paused or kind in cfg.paused_kinds:
+            candidates_query = candidates_query.where(Analysis.priority == MANUAL)
         seasons = set()
         count = 0
-        for row, file in await db.execute(query.where(Analysis.kind == kind).limit(64)):
+        for row, file in await db.execute(candidates_query.limit(64)):
             if stamp(file, row.kind) != row.version or row.season in seasons:
                 continue
             if row.season and kind == "intro":
@@ -412,6 +481,8 @@ async def monitor_segments():
         try:
             if wake.is_set():
                 refresh = 0
+                for kind in runs.keys() & interrupt:
+                    finish_background_run(runs.pop(kind), interrupted=True)
                 interrupt.clear()
                 wake.clear()
             ready: set[str] = set()
@@ -419,14 +490,11 @@ async def monitor_segments():
                 settings = await ensure_settings(db)
                 cfg = AnalysisConfig.model_validate(settings.config)
                 jobs = []
-                if (
-                    cfg.enabled
-                    and not cfg.paused
-                    and not set(KINDS).issubset(cfg.paused_kinds)
-                    and not video_budget.playing
-                    and not get_transcoder().scheduler.jobs
-                ):
-                    if monotonic() >= refresh or (revision != activity.revision and monotonic() >= refresh - 270):
+                if cfg.enabled and not video_budget.playing and not get_transcoder().scheduler.jobs:
+                    automatic = not cfg.paused and not set(KINDS).issubset(cfg.paused_kinds)
+                    if automatic and (
+                        monotonic() >= refresh or (revision != activity.revision and monotonic() >= refresh - 270)
+                    ):
                         audio_unavailable = not await engine.chromaprint_available()
                         revision = activity.revision
                         await discover(db, settings, cfg)
@@ -436,7 +504,7 @@ async def monitor_segments():
             if wake.is_set():
                 continue
             for kind in runs.keys() - ready:
-                stopped = cfg.paused or kind in cfg.paused_kinds or not cfg.enabled or video_budget.playing
+                stopped = not cfg.enabled or video_budget.playing or bool(get_transcoder().scheduler.jobs)
                 finish_background_run(runs.pop(kind), interrupted=stopped)
             if jobs and not video_budget.active:
                 first = await run_batch(jobs, cfg, settings.generation, runs)

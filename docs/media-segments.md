@@ -15,6 +15,12 @@ Dans **Administration → Introductions et génériques**, régler les valeurs p
 
 Le bouton est le choix par défaut. Dans les paramètres du profil, chaque personne peut aussi choisir le saut automatique ou désactiver les propositions, séparément pour les intros et les génériques. La préférence suit le compte sur le Web, le téléphone et Android TV. En mode automatique, le lecteur conserve les 5,5 dernières secondes du fichier pour laisser le temps d’annuler.
 
+## Analyses manuelles
+
+Sur le Web, depuis le menu ⋯ de la fiche d’une série ou d’un film, un administrateur peut relancer les détections activées pour ce titre. Sur une saison, maintenir le nom ou utiliser le clic droit. Le menu de la saison permet également à chaque personne de marquer ses épisodes comme vus ou non vus, après confirmation. Sur Android et Android TV, un appui long sur le nom de la saison permet uniquement de changer le statut de visionnage.
+
+Une analyse manuelle est prioritaire, même hors plage nocturne ou pendant la pause automatique. Elle respecte les détections désactivées et cède la priorité à la lecture. Les autres titres en pause le restent. Dans **Tâches**, le compteur des analyses manuelles distingue les demandes restantes du rattrapage automatique. Suspendre ces demandes les remet dans la file ordinaire.
+
 ## Détection locale
 
 Pour les saisons comportant au moins quatre épisodes distincts, la V7 utilise deux petits modèles locaux (`hybrid.npz` et `short.npz`). Elle examine les chapitres et compare les spectres audio de quatre épisodes, en évitant si possible le premier épisode. Elle vérifie les propositions par alignement sonore et utilise Chromaprint en cas de doute. Une signature commune permet de limiter la recherche sur les autres épisodes. Le moteur compare aussi les images aux limites de l’introduction et recherche les variantes de montage. Les données intermédiaires sont temporaires et isolées par travail.

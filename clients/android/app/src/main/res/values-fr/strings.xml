@@ -84,6 +84,8 @@
     <string name="watchlist">Ma liste</string>
     <string name="save_title">Ajouter à ma liste</string>
     <string name="remove_title">Retirer de ma liste</string>
+    <string name="season_seen">Marquer toute la saison comme vue</string>
+    <string name="season_unseen">Marquer toute la saison comme non vue</string>
     <string name="mark_seen">Marquer comme vu</string>
     <string name="mark_unseen">Marquer comme non vu</string>
     <plurals name="confirm_change">

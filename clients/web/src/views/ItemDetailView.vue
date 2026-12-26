@@ -18,6 +18,7 @@ import PlaybackTrackOptions, { type TrackSelection } from "@/components/Playback
 import PosterImage from "@/components/PosterImage.vue";
 import PosterOverlay from "@/components/PosterOverlay.vue";
 import PosterProgress from "@/components/PosterProgress.vue";
+import SeasonTab from "@/components/SeasonTab.vue";
 import SeriesStatusBanner from "@/components/SeriesStatusBanner.vue";
 import StarRating from "@/components/StarRating.vue";
 import TrailerButton from "@/components/TrailerButton.vue";
@@ -304,7 +305,7 @@ onUnmounted(()=>{itemRequest?.abort();childrenRequest?.abort();});
         <section v-if="hasChildren" class="page-shell pt-0">
           <h2 class="mb-5 text-xl font-semibold">{{ $t(item.kind==='collection' ? 'items.collectionTitles' : 'items.episodes') }}</h2>
           <nav v-if="item.kind==='series' && displaySeasons.length" class="mb-6 flex flex-wrap items-center gap-2" :aria-label="$t('items.seasons')">
-            <RouterLink v-for="season in displaySeasons" :key="season.id" :to="{query:{...route.query,season:String(season.id),page:undefined}}" class="rounded-sm px-4 py-2 text-sm" :class="selectedSeason===season.id ? 'bg-white/10 text-white' : 'text-muted hover:text-white'" :aria-current="selectedSeason===season.id ? 'page' : undefined">{{ season.title || $t('items.seasonNumber',{number:season.season_number}) }}</RouterLink>
+            <SeasonTab v-for="season in displaySeasons" :key="season.id" :season="season" :selected="selectedSeason===season.id" @changed="revision++" />
             <RouterLink v-if="item.episode_layout === 'mixed'" :to="{query:{...route.query,season:'direct',page:undefined}}" class="rounded-sm px-4 py-2 text-sm" :class="selectedSeason===item.id ? 'bg-white/10 text-white' : 'text-muted hover:text-white'" :aria-current="selectedSeason===item.id ? 'page' : undefined">{{ $t('items.directEpisodes') }}</RouterLink>
             <button v-if="seasonsMore" type="button" :disabled="seasonsLoading" class="button-secondary" @click="loadSeasons(true)">{{ $t('items.moreSeasons') }}</button>
           </nav>

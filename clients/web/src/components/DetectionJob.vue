@@ -16,7 +16,7 @@ const processed = computed(() => (props.status?.done ?? 0) + (props.status?.erro
 const state = computed(() => {
     const status = props.status;
     if (!status?.enabled) return t("segments.off");
-    if (status.paused) return t("segments.paused");
+    if (status.paused && !status.manual_pending) return t("segments.paused");
     if (props.playing && status.pending) return t("segments.playing");
     if (status.devices.length) return [t("jobs.status.running"), ...status.devices].join(" · ");
     return status.pending ? t("jobs.status.pending") : t("segments.idle");
@@ -65,6 +65,7 @@ async function control(action: SegmentAction) {
                     {{ t('segments.' + k) }} · {{ n(status[k]) }}
                 </span>
             </div>
+            <p v-if="status.manual_pending" class="mt-2 text-xs text-primary-300">{{ t("items.manualPending", { count: status.manual_pending }) }}</p>
             <p v-if="status.last_error" class="mt-2 wrap-anywhere text-xs text-amber-400">{{ status.last_error }}</p>
             <details class="mt-3 border-t border-outline pt-2.5 text-sm text-muted">
                 <summary class="cursor-pointer hover:text-white">{{ t("segments.actions") }}</summary>
@@ -77,6 +78,7 @@ async function control(action: SegmentAction) {
                     <button class="button-secondary" type="button" @click="control(status.paused ? 'resume' : 'pause')">
                         {{ t(status.paused ? "segments.resume" : "segments.pause") }}
                     </button>
+                    <button v-if="status.paused && status.manual_pending" type="button" class="button-secondary" @click="control('pause')">{{ t("items.pauseManual") }}</button>
                     <button v-for="action in (['missing','retry','rescan'] as const)" :key="action" type="button"
                         class="button-secondary whitespace-normal" :disabled="status.paused || (action === 'retry' && !status.errors)"
                         @click="control(action)">{{ t('segments.' + action) }}</button>

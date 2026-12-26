@@ -357,6 +357,15 @@ async def test_worker_updates_earlier_episodes_and_ignores_stale_work(
             assert (hits[0].start_ms, hits[0].end_ms) == (24000, 80000)
             assert not hits[0].automatic
     assert not queue.active
+
+    monkeypatch.setattr(engine, "analyze", AsyncMock(side_effect=RuntimeError("Decode failed")))
+    await queue.enqueue_item(db, series, cfg)
+    await db.commit()
+    async with queue.async_session_maker() as session:
+        [(job, source)] = await queue.next_jobs(session, cfg)
+    assert await queue.process(job, source, cfg, settings.generation) == "Decode failed"
+    for file in files:
+        assert len(await queue.read_segments(db, file)) == int(with_chapter)
     cfg.credits = True
     await queue.discover(db, settings, cfg)
     [(ending, _)] = await queue.next_jobs(db, cfg)
@@ -1346,6 +1355,8 @@ async def test_manual_analysis_is_scoped_during_pause(
     assert status["tasks"]["credits"]["manual_pending"] == 3
     await client.post(url + "/pause", headers=admin_auth_headers)
     assert not await queue.next_jobs(db, cfg)
+    [cached] = await queue.read_segments(db, files[1])
+    assert (cached.start_ms, cached.end_ms) == (0, 35000)
     test_library.detect_intros = False
     await db.commit()
     assert await request(seasons[1]) == {"intro": 0, "credits": 1}

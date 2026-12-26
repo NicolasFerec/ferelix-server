@@ -116,10 +116,10 @@ async def read_segments(db: AsyncSession, file: MediaFile) -> list[MediaSegment]
     cfg = AnalysisConfig.model_validate(settings.config)
     if not cfg.enabled:
         return []
+    # The queue state tracks the latest attempt. Playback uses the last successful result for this version.
     rows = await db.execute(
         select(Analysis.kind, Analysis.segments, Analysis.version).where(
             Analysis.file_id == file.id,
-            or_(Analysis.state == "done", and_(Analysis.state == "pending", Analysis.priority == MANUAL)),
             eligible(cfg),
         )
     )
@@ -368,12 +368,10 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
                     continue
                 if job.priority == MANUAL:
                     job.priority = 1
-                    if result.error and job.segments:
-                        job.state = "done"
-                        continue
                 job.state = "error" if result.error else "done"
                 job.error = result.error
-                job.segments = [part.model_dump() for part in result.segments]
+                if not result.error:
+                    job.segments = [part.model_dump() for part in result.segments]
                 job.fingerprint = None
                 job.elapsed = elapsed
                 job.device = active[key]

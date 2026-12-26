@@ -25,7 +25,7 @@ from . import engine
 
 # The player still requires explicit opt-in for each kind.
 AUTOMATIC_KINDS = frozenset({"intro", "credits"})
-INTRO_VERSION = "22"
+INTRO_VERSION = "23"
 CREDITS_VERSION = "22"
 wake = asyncio.Event()
 interrupt: set[str] = set()
@@ -269,7 +269,7 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
     def snapshot(rows):
         return [(j.file_id, j.version, j.season, j.episode, f.file_path) for j, f in rows]
 
-    device = gpu(cfg) if row.kind == "credits" and cfg.acceleration != "cpu" else None
+    device = gpu(cfg) if cfg.acceleration != "cpu" else None
     if device:
         reserved.add(device.physical_id)
     active[key] = device.name if device else "CPU"

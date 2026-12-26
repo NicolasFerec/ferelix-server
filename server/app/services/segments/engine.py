@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import math
 import os
 import signal
@@ -29,12 +30,14 @@ async def chromaprint_available() -> bool:
         return False
 
 
-async def _ending(file: MediaFile, film: bool, device: HardwareDevice | None) -> Result:
-    duration = file.duration
-    if not duration or not math.isfinite(duration) or duration <= 0:
-        raise ValueError("Invalid duration")
+async def _worker(
+    module: str, device: HardwareDevice | None, *args: str, payload: bytes | None = None, timeout: int = 600
+):
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, OPENBLAS_NUM_THREADS="1", TMPDIR=tmp, TEMP=tmp, TMP=tmp)
+        env["FERELIX_INTRO_CUDA"] = "1" if device and device.type == "nvidia" else "0"
+        env.pop("FERELIX_ANALYSIS_VENDOR", None)
+        env.pop("FERELIX_ANALYSIS_RENDER_NODE", None)
         if device:
             vendors = {"nvidia": "nvidia", "amf": "amd", "qsv": "intel"}
             env["FERELIX_ANALYSIS_VENDOR"] = vendors.get(device.type, "gpu")
@@ -46,11 +49,9 @@ async def _ending(file: MediaFile, film: bool, device: HardwareDevice | None) ->
             *BACKGROUND_PREFIX,
             sys.executable,
             "-m",
-            "app.services.segments.credits.worker",
-            str(await asyncio.to_thread(Path(file.file_path).resolve)),
-            str(duration),
-            "film" if film else "episode",
-            device.type if device else "cpu",
+            f"app.services.segments.{module}.worker",
+            *args,
+            stdin=asyncio.subprocess.PIPE if payload is not None else asyncio.subprocess.DEVNULL,
             cwd=Path(__file__).parents[3],
             env=env,
             start_new_session=os.name == "posix",
@@ -58,8 +59,8 @@ async def _ending(file: MediaFile, film: bool, device: HardwareDevice | None) ->
             stderr=asyncio.subprocess.DEVNULL,
         )
         try:
-            async with asyncio.timeout(600):
-                output, _ = await proc.communicate()
+            async with asyncio.timeout(timeout):
+                output, _ = await proc.communicate(payload)
         finally:
             if proc.returncode is None:
                 with suppress(ProcessLookupError):
@@ -70,16 +71,71 @@ async def _ending(file: MediaFile, film: bool, device: HardwareDevice | None) ->
                         await killer.wait()
                 await proc.communicate()
         if proc.returncode:
-            raise RuntimeError("End credits analysis failed")
+            raise RuntimeError("Segment analysis failed")
+        return json.loads(output)
+
+
+async def _ending(file: MediaFile, film: bool, device: HardwareDevice | None) -> Result:
+    duration = file.duration
+    if not duration or not math.isfinite(duration) or duration <= 0:
+        raise ValueError("Invalid duration")
+    intervals = await _worker(
+        "credits",
+        device,
+        str(await asyncio.to_thread(Path(file.file_path).resolve)),
+        str(duration),
+        "film" if film else "episode",
+        device.type if device else "cpu",
+    )
     segments = []
     previous = 0
-    for start, end in json.loads(output):
+    for start, end in intervals:
         a, b = round(start * 1000), round(end * 1000)
         if not previous <= a < b <= round(duration * 1000):
             raise ValueError("Invalid interval")
         segments.append(MediaSegment(kind="credits", start_ms=a, end_ms=b, automatic=True))
         previous = b
     return Result(segments)
+
+
+def _manifest(files, season, numbers):
+    return json.dumps([
+        {"path": str(Path(f.file_path).absolute()), "duration": f.duration, "season": season, "episode": n}
+        for f, n in zip(files, numbers, strict=True)
+    ]).encode()
+
+
+async def _openings(files, season, device, episodes):
+    numbers = [episodes.get(f.id) for f in files] if episodes else []
+    if (
+        not season
+        or len(numbers) < 4
+        or None in numbers
+        or len(set(numbers)) != len(files)
+        or any(not f.duration or not math.isfinite(f.duration) or f.duration < 60 for f in files)
+    ):
+        return await analyze_openings(files, "intro", season, None, episodes)
+
+    payload = await asyncio.to_thread(_manifest, files, season, numbers)
+    for target in [device, None] if device else [None]:
+        try:
+            markers = await _worker("openings", target, payload=payload, timeout=max(600, len(files) * 90))
+            results = {}
+            for file, marker in zip(files, markers, strict=True):
+                segments = []
+                if marker is not None:
+                    start, end = marker
+                    a, b = round(start * 1000), round(end * 1000)
+                    if not 0 <= a < b <= round(file.duration * 1000):
+                        raise ValueError("Invalid opening interval")
+                    segments.append(MediaSegment(kind="intro", start_ms=a, end_ms=b, automatic=True))
+                results[file.id] = Result(segments)
+            return results
+        except (ValueError, RuntimeError, OSError, TimeoutError, OverflowError, TypeError) as exc:
+            logging.getLogger(__name__).warning(
+                "Opening worker failed (%s), retrying with %s", type(exc).__name__, "CPU" if target else "Chromaprint"
+            )
+    return await analyze_openings(files, "intro", season, None, episodes)
 
 
 async def analyze(
@@ -90,7 +146,7 @@ async def analyze(
     episodes: dict[int, int] | None = None,
 ) -> dict[int, Result]:
     if kind == "intro":
-        results = await analyze_openings(files, kind, season, device, episodes)
+        results = await _openings(files, season, device, episodes)
         for result in results.values():
             for segment in result.segments:
                 segment.automatic = True

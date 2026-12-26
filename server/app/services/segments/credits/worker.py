@@ -6,10 +6,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ..vulkan import configure_headless
 from .analyze import scan
 
 
 def detect(path: Path, duration: float, film: bool, device: str):
+    if device == "nvidia":
+        configure_headless()
     model = json.loads(Path(__file__).with_name("illustrated.json").read_text())
     executable = os.getenv("FERELIX_FFMPEG_PATH", "ffmpeg")
     probe = Path(executable).with_name("ffprobe" + Path(executable).suffix)

@@ -225,14 +225,12 @@ async def discover(db: AsyncSession, settings: DetectionSettings, cfg: AnalysisC
     await db.commit()
 
 
-def gpu(cfg: AnalysisConfig, kind: str = "credits"):
+def gpu(cfg: AnalysisConfig):
     scheduler = get_transcoder().scheduler
     if cfg.acceleration == "cpu" or scheduler.jobs:
         return None
     hw = scheduler.hardware
     for d in hw.devices:
-        if kind == "intro" and d.type != "nvidia":
-            continue
         rule = scheduler.policy.devices.get(d.physical_id)
         reading = scheduler.readings.get(d.physical_id)
         if d.physical_id in reserved or scheduler.failed.get(d.id, 0) > monotonic():
@@ -271,7 +269,7 @@ async def process(row: Analysis, file: MediaFile, cfg: AnalysisConfig, generatio
     def snapshot(rows):
         return [(j.file_id, j.version, j.season, j.episode, f.file_path) for j, f in rows]
 
-    device = gpu(cfg, row.kind) if cfg.acceleration != "cpu" else None
+    device = gpu(cfg) if cfg.acceleration != "cpu" else None
     if device:
         reserved.add(device.physical_id)
     active[key] = device.name if device else "CPU"

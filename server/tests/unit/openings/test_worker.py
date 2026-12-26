@@ -10,8 +10,7 @@ import pytest
 
 from app.models import MediaFile
 from app.models.segments import AnalysisConfig
-from app.services.segments import engine, queue
-from app.services.segments.credits import vulkan
+from app.services.segments import engine, queue, vulkan
 from app.services.transcoding.hardware import HardwareDevice
 
 
@@ -87,8 +86,9 @@ def test_intros_respect_device_policy_and_reservations(monkeypatch):
     scheduler.hardware.selected_device = "auto"
     scheduler.policy.devices = {}
     monkeypatch.setattr(queue, "get_transcoder", lambda: Mock(scheduler=scheduler))
-    assert queue.gpu(AnalysisConfig(), "credits") == intel
-    assert queue.gpu(AnalysisConfig(), "intro") == nvidia
-    assert queue.gpu(AnalysisConfig(acceleration="cpu"), "intro") is None
+    assert queue.gpu(AnalysisConfig()) == intel
+    scheduler.hardware.selected_device = nvidia.id
+    assert queue.gpu(AnalysisConfig()) == nvidia
+    assert queue.gpu(AnalysisConfig(acceleration="cpu")) is None
     monkeypatch.setattr(queue, "reserved", {nvidia.physical_id})
-    assert queue.gpu(AnalysisConfig(), "intro") is None
+    assert queue.gpu(AnalysisConfig()) is None

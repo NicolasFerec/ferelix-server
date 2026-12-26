@@ -7,6 +7,7 @@ from itertools import chain
 from math import isfinite
 from pathlib import Path
 
+from ..vulkan import Device, Kernel
 from .detector import features, probability
 
 
@@ -40,46 +41,15 @@ def pack(net, n):
 
 class GPU:
     def __init__(self, model, vendor="gpu", shared=None):
-        import wgpu
-
         self.model = model
         self.n = model["n"]
         weights = array("f", pack(model["temporal"], 2 * self.n) + pack(model["frame"], self.n))
-        if shared:
-            self.name = shared.name
-            self.device = d = shared.device
-        else:
-            vendor_id = {"nvidia": 0x10DE, "amd": 0x1002, "intel": 0x8086, "gpu": None}[vendor]
-            if vendor == "gpu" and (node := os.getenv("FERELIX_ANALYSIS_RENDER_NODE")):
-                vendor_id = int((Path("/sys/class/drm") / Path(node).name / "device/vendor").read_text(), 16)
-            adapter = next(
-                (
-                    a
-                    for a in wgpu.gpu.enumerate_adapters_sync()
-                    if a.info["adapter_type"] in ("IntegratedGPU", "DiscreteGPU")
-                    and a.info["backend_type"] == "Vulkan"
-                    and (vendor_id is None or a.info["vendor_id"] == vendor_id)
-                ),
-                None,
-            )
-            if adapter is None:
-                raise RuntimeError(f"No physical Vulkan adapter for {vendor}")
-            self.name = adapter.info["device"]
-            self.device = d = adapter.request_device_sync()
-        self.weights = d.create_buffer_with_data(data=weights, usage=wgpu.BufferUsage.STORAGE)
+        self.context = shared.context if shared else Device(vendor)
+        self.name = self.context.name
         source = Path(__file__).with_name("scores.wgsl").read_text().replace("FEATURE_COUNT", str(self.n))
-        self.pipeline = d.create_compute_pipeline(
-            layout="auto",
-            compute={
-                "module": d.create_shader_module(code=source),
-                "entry_point": "score",
-            },
-        )
-        self.layout = self.pipeline.get_bind_group_layout(0)
+        self.kernel = Kernel(self.context, source, weights)
 
     def scores(self, times, vectors):
-        import wgpu
-
         if not times:
             if vectors:
                 raise ValueError("Unmatched input")
@@ -87,33 +57,10 @@ class GPU:
         if any(len(x) != self.n for x in vectors):
             raise ValueError("Invalid feature vector")
         data = array("f", chain.from_iterable(features(times, vectors)))
-        d = self.device
-        inputs = d.create_buffer_with_data(data=data, usage=wgpu.BufferUsage.STORAGE)
-        outputs = d.create_buffer(
-            size=8 * len(times),
-            usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC,
-        )
-        try:
-            group = d.create_bind_group(
-                layout=self.layout,
-                entries=[
-                    {"binding": i, "resource": {"buffer": buf}} for i, buf in enumerate([self.weights, inputs, outputs])
-                ],
-            )
-            enc = d.create_command_encoder()
-            op = enc.begin_compute_pass()
-            op.set_pipeline(self.pipeline)
-            op.set_bind_group(0, group)
-            op.dispatch_workgroups(len(times))
-            op.end()
-            d.queue.submit([enc.finish()])
-            y = d.queue.read_buffer(outputs).cast("f").tolist()
-            if not all(isfinite(x) and 0 <= x <= 1 for x in y):
-                raise ArithmeticError("Invalid GPU prediction")
-            return y[::2], y[1::2]
-        finally:
-            inputs.destroy()
-            outputs.destroy()
+        y = self.kernel.run(data, 2 * len(times), (len(times),)).tolist()
+        if not all(isfinite(x) and 0 <= x <= 1 for x in y):
+            raise ArithmeticError("Invalid GPU prediction")
+        return y[::2], y[1::2]
 
 
 def classify(times, vectors, model, backend="cpu"):

@@ -3,7 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from app.services.segments.openings import season
 
@@ -49,7 +49,6 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotEqual(season.cache_key(group, "1"), key)
 
     def test_late_search_reuses_overlap_and_limits_decoding(self):
-        from unittest.mock import Mock
 
         import numpy as np
 
@@ -76,7 +75,6 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.detector.pilots.await_count, 2)
 
     def test_completion_requires_same_start(self):
-        from unittest.mock import Mock
 
         import numpy as np
 
@@ -89,7 +87,6 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(season.complete(item, motif, [535, 599], 600)[0])
 
     async def test_later_template_recovers_missing_pilot(self):
-        from unittest.mock import Mock
 
         m = Mock()
         self.detector.pilots = AsyncMock(
@@ -105,7 +102,6 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result[2][0], [8, 40])
 
     def test_late_search_stops_at_first_confirmed_chunk(self):
-        from unittest.mock import Mock
 
         import numpy as np
 
@@ -115,3 +111,18 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
             p, n = season.late_opening({"duration": 3900, "path": "x"}, motif, np.zeros((1200, 16, 16)))
             self.assertEqual((p, n), ([738, 808], 900))
             reader.assert_called_once_with(("x", 600, 900))
+
+    async def test_unsuccessful_retry_preserves_previous_theme(self):
+        motif = object()
+        self.detector.explicit = set()
+        self.detector.pilots = AsyncMock(side_effect=[([[8, 40]] * 4, motif, [180] * 4), self.empty])
+        with (
+            patch.object(season, "named", return_value=None),
+            patch.object(
+                self.detector, "cached_search", side_effect=[(None, 180)] * 4 + [([10, 42], 180)] * 4
+            ) as search,
+        ):
+            result = await self.detector.analyze(self.items, Mock())
+        self.assertEqual(search.call_count, 8)
+        self.assertIs(search.call_args.args[1], motif)
+        self.assertEqual(result[1][0], [10, 42])

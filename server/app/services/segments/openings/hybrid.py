@@ -13,13 +13,12 @@ from app.services.segments.skipper14 import timing
 
 from .acoustic import align, detail, interval
 from .motif import build
-from .network import c, features, predict
 from .recurring import recurring
 
 
-def load_model(path):
+def load_model(predictor, path):
     with np.load(path) as a:
-        return [c.asarray(a[f"arr_{i}"]) for i in range(6)], float(a["threshold"])
+        return predictor.classifier([a[f"arr_{i}"] for i in range(6)]), float(a["threshold"])
 
 
 def read(x):
@@ -166,13 +165,13 @@ async def detect(group, model, *, capture=None, chapter_mask=None):
         a = np.zeros((4, max(limits) * 2, 16), "f")
         for i, s in enumerate(spec):
             a[i, : len(s)] = s.mean(1)
-        return [interval(r, n, threshold) for r, n in zip(predict(features(a), weights), limits, strict=True)]
+        return [interval(r, n, threshold) for r, n in zip(weights(a), limits, strict=True)]
 
     limits = [min(180, n) for n in maxima]
     candidates = scan(limits)
     if not any(chapters) and not any(p and p[1] - p[0] >= 15 for p in candidates):
         details = [detail(a) for a in spec]
-        short = recurring(details, c)
+        short = recurring(details)
         if all(short) and build(details, short):
             if capture is not None:
                 capture.extend(spec)

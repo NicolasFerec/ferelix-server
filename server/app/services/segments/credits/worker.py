@@ -6,8 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ..vulkan import configure_headless
 from .analyze import scan
-from .vulkan import configure_headless
 
 
 def detect(path: Path, duration: float, film: bool, device: str):

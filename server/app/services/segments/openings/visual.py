@@ -125,12 +125,12 @@ def boundary(frames, distance):
     return None
 
 
-def transitions(images, xp=np):
+def transitions(images):
     # Bound GPU memory on large seasons. Keep eight reference episodes per batch.
     if len(images) > 16:
-        a, b = transitions(images[:16], xp)
+        a, b = transitions(images[:16])
         for k in range(16, len(images), 8):
-            left, right = transitions([*images[:8], *images[k : k + 8]], xp)
+            left, right = transitions([*images[:8], *images[k : k + 8]])
             a.extend(left[8:])
             b.extend(right[8:])
         return a, b
@@ -142,11 +142,9 @@ def transitions(images, xp=np):
         batch = stack[:, side]
         if side:
             batch = batch[:, ::-1]
-        x = xp.asarray(np.ascontiguousarray(batch).reshape(-1, PIXELS))
+        x = np.asarray(np.ascontiguousarray(batch).reshape(-1, PIXELS))
         power = (x * x).mean(1)
-        dist = xp.sqrt(xp.maximum(0, power[:, None] + power[None, :] - 2 * (x @ x.T) / PIXELS))
-        if xp is not np:
-            dist = xp.asnumpy(dist)
+        dist = np.sqrt(np.maximum(0, power[:, None] + power[None, :] - 2 * (x @ x.T) / PIXELS))
         dist = dist.reshape(count, FRAMES, count, FRAMES)
         for i, seq in enumerate(batch):
             dist[i, :, i, :] = np.inf
@@ -158,10 +156,10 @@ def windows(p):
     return max(0, round(p[0]) - 1), max(0, round(p[1]) - 4)
 
 
-def adjust(markers, images, xp=np):
+def adjust(markers, images):
     if len(images) < 3:
         return markers
-    starts, ends = transitions(images, xp)
+    starts, ends = transitions(images)
     use_start = sum(v is not None for v in starts) >= 3
     use_end = sum(v is not None for v in ends) >= 3
     result = []
@@ -225,7 +223,7 @@ def short_images(cache, key, path, left):
     return None, "unavailable"
 
 
-def short_edges(images, markers, offsets, xp=np):
+def short_edges(images, markers, offsets):
     # A title may be briefer than the music. Require independent evidence
     # for both cuts and leave ambiguous intervals untouched.
     result = list(markers)
@@ -237,15 +235,13 @@ def short_edges(images, markers, offsets, xp=np):
         left, right = markers[i]
         start = offsets[i]
         votes = {}
-        x = xp.asarray(a)
+        x = np.asarray(a)
         # Limit the reference bank even for very long seasons.
         for j, other in enumerate(images[:9]):
             if i == j:
                 continue
-            y = xp.asarray(other, dtype="f")
+            y = np.asarray(other, dtype="f")
             dist = (x * x).mean(1)[:, None] + (y * y).mean(1)[None, :] - 2 * (x @ y.T) / PIXELS
-            if xp is not np:
-                dist = xp.asnumpy(dist)
             for d in range(-12, 13):
                 delta = dist.diagonal(d)
                 base = max(0, -d)
@@ -319,7 +315,7 @@ class Verification:
             for k in range(0, len(ids), 2)
         ]
 
-    def finish(self, results, xp):
+    def finish(self, results):
         ids = []
         images = []
 
@@ -339,7 +335,7 @@ class Verification:
                 clips.append((i, frame, p, left))
         if clips:
             keys, frames, marks, offsets = zip(*clips, strict=True)
-            for i, hit in zip(keys, short_edges(frames, marks, offsets, xp), strict=True):
+            for i, hit in zip(keys, short_edges(frames, marks, offsets), strict=True):
                 results[i] = (hit, *results[i][1:])
         if len(self.jobs) < 3:
             return results
@@ -352,13 +348,13 @@ class Verification:
             if (
                 len(images) == 4
                 and np.ptp(lengths) <= 2
-                and not any(k is not None for side in transitions(images, xp) for k in side)
+                and not any(k is not None for side in transitions(images) for k in side)
             ):
                 self.stats["omitted"] = len(rest)
                 return results
             collect(self.submit(rest))
         markers = [results[i][0] for i in ids]
-        for i, marker in zip(ids, adjust(markers, images, xp), strict=True):
+        for i, marker in zip(ids, adjust(markers, images), strict=True):
             _, source, seconds = results[i]
             results[i] = (marker, source, seconds)
         return results

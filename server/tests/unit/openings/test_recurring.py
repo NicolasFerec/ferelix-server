@@ -46,7 +46,7 @@ class RecurrenceTests(unittest.TestCase):
                 for i in range(8):
                     results[i] = ([30, 60], "pilot", 180)
                     v.queue({"episode": i, "path": "x"}, [30, 60], str(i))
-                v.finish(results, np)
+                v.finish(results)
                 self.assertEqual(extract.call_count, 2)
                 self.assertEqual(v.stats, {"gpu": 4, "omitted": 4})
 

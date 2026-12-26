@@ -16,7 +16,7 @@ from .acoustic import align, detail, interval
 from .edges import fade_end, fade_start, prefix_matches, prelude, refine_edges, with_lead
 from .hybrid import detect, load_model, read, spectrum
 from .motif import Motif, build, consensus
-from .network import c, features, predict
+from .network import Predictor
 from .recurring import recurring
 from .sparse import scan, vote
 from .variants import recover
@@ -31,7 +31,7 @@ def specialize(spec, markers, model):
     a = np.zeros((4, t, 16), "f")
     for i, x in enumerate(spec):
         a[i, : len(x)] = x.mean(1)
-    probs = predict(features(a), weights)
+    probs = weights(a)
     guesses = [p or interval(r, len(x) // 2, threshold) for p, r, x in zip(markers, probs, spec, strict=True)]
     result = markers.copy()
     for i, p in enumerate(guesses):
@@ -55,7 +55,7 @@ def learn(spec, markers, short, locked):
         markers = specialize(spec, markers, short)
     details = [detail(a) for a in spec]
     if not any(markers):
-        markers = recurring(details, c)
+        markers = recurring(details)
     markers, lead = refine_edges(details, markers, locked)
     motif = build(details, markers)
     if motif:
@@ -202,12 +202,13 @@ def save_json(path, data):
 
 
 class Detector:
-    def __init__(self, cache):
+    def __init__(self, cache, vendor=None):
+        predictor = Predictor(vendor)
         self.cache = Path(cache)
         self.cache.mkdir(exist_ok=True, parents=True)
         self.explicit = set()
-        self.base = load_model(Path(__file__).with_name("hybrid.npz"))
-        self.short = load_model(Path(__file__).with_name("short.npz"))
+        self.base = load_model(predictor, Path(__file__).with_name("hybrid.npz"))
+        self.short = load_model(predictor, Path(__file__).with_name("short.npz"))
         self.revision = hashlib.sha256(
             b"season-v7"
             + Path(__file__).with_name("hybrid.npz").read_bytes()
@@ -296,7 +297,7 @@ class Detector:
                         and source not in ("chapter", "keyframes")
                     ):
                         verifier.queue(e, p, cache_key([e], self.revision))
-            result = verifier.finish(result, c)
+            result = verifier.finish(result)
             if any(not v[0] for v in result.values()):
                 recover(
                     episodes,
@@ -342,7 +343,8 @@ class Detector:
             if len(pending) >= (4 if motif or any(marks) else 8):
                 group = pending[:4] if motif else pending[-4:]
                 unresolved = pending[4:] if motif else pending[:-4]
-                marks, motif, seconds = await self.pilots(group)
+                marks, replacement, seconds = await self.pilots(group)
+                motif = replacement or motif
                 for item, p, n in zip(group, marks, seconds, strict=True):
                     i = item["episode"]
                     result[i] = (p, "retry", result[i][2] + n)

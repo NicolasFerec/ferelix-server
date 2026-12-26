@@ -2,14 +2,19 @@
 
 import asyncio
 import json
+import os
 import sys
 import tempfile
 
+from ..vulkan import configure_headless
 from .season import Detector
 
 
 async def run(episodes):
-    detector = Detector(tempfile.gettempdir())
+    vendor = os.getenv("FERELIX_ANALYSIS_VENDOR")
+    if vendor == "nvidia":
+        configure_headless()
+    detector = Detector(tempfile.gettempdir(), vendor)
     markers = await detector.season(episodes)
     return [markers[item["episode"]][0] for item in episodes]
 

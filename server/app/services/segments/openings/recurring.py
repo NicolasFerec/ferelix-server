@@ -13,12 +13,12 @@ def tracks(seq):
     return np.lib.stride_tricks.sliding_window_view(seq, 32, axis=0).reshape(len(seq) - 31, -1)
 
 
-def pair(a, b, xp):
+def pair(a, b):
     if min(len(a), len(b)) < 40:
         return None
     # Subsample one axis only. Every five-second match contains a full window.
-    x = xp.asarray(tracks(a)[::8])
-    y = xp.asarray(tracks(b))
+    x = np.asarray(tracks(a)[::8])
+    y = np.asarray(tracks(b))
     scores = x @ y.T / 32
     scores[:10, :80] = 0
     u, v = divmod(int(scores.argmax()), len(y))
@@ -37,10 +37,10 @@ def pair(a, b, xp):
     return [[(k + i) / 8, (k + j) / 8] for k in (l, r)]
 
 
-def recurring(details, xp=np):
+def recurring(details):
     votes = [[] for _ in details]
     for i, j in combinations(range(len(details)), 2):
-        hit = pair(details[i], details[j], xp)
+        hit = pair(details[i], details[j])
         if hit:
             votes[i].append(hit[0])
             votes[j].append(hit[1])

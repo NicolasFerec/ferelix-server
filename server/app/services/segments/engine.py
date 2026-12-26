@@ -36,6 +36,8 @@ async def _worker(
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, OPENBLAS_NUM_THREADS="1", TMPDIR=tmp, TEMP=tmp, TMP=tmp)
         env["FERELIX_INTRO_CUDA"] = "1" if device and device.type == "nvidia" else "0"
+        env.pop("FERELIX_ANALYSIS_VENDOR", None)
+        env.pop("FERELIX_ANALYSIS_RENDER_NODE", None)
         if device:
             vendors = {"nvidia": "nvidia", "amf": "amd", "qsv": "intel"}
             env["FERELIX_ANALYSIS_VENDOR"] = vendors.get(device.type, "gpu")
@@ -115,7 +117,7 @@ async def _openings(files, season, device, episodes):
         return await analyze_openings(files, "intro", season, None, episodes)
 
     payload = await asyncio.to_thread(_manifest, files, season, numbers)
-    for target in [device, None] if device and device.type == "nvidia" else [None]:
+    for target in [device, None] if device else [None]:
         try:
             markers = await _worker("openings", target, payload=payload, timeout=max(600, len(files) * 90))
             results = {}

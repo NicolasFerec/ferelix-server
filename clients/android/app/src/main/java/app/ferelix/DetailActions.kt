@@ -59,6 +59,7 @@ fun DetailActions(
     start: ((Long) -> Unit)?,
     trailer: (Int) -> Unit,
     menu: Boolean = false,
+    seasonMenu: Boolean = false,
     playReport: ((Int, Int, Long) -> Unit)? = null,
     refresh: () -> Unit,
 ) {
@@ -110,7 +111,15 @@ fun DetailActions(
             )
         refresh()
     }
-    val watchLabel = tr(if (watched) R.string.mark_unseen else R.string.mark_seen)
+    val watchLabel =
+        tr(
+            when {
+                seasonMenu && watched -> R.string.season_unseen
+                seasonMenu -> R.string.season_seen
+                watched -> R.string.mark_unseen
+                else -> R.string.mark_seen
+            }
+        )
     preview?.let { result ->
         AlertDialog(
             shape = Corners,
@@ -175,7 +184,7 @@ fun DetailActions(
                     }
                 }
             }
-        item.watchlistPath(isFile)?.let { path ->
+        item.watchlistPath(isFile)?.takeUnless { seasonMenu }?.let { path ->
             CatalogueButton(
                 tr(if (saved) R.string.remove_title else R.string.save_title),
                 icon = if (saved) Glyph.Minus else Glyph.Plus,
@@ -189,10 +198,16 @@ fun DetailActions(
             }
         }
         if (!isFile && item.str("remote") != "true")
-            CatalogueButton(watchLabel, icon = Glyph.Seen, iconOnly = !menu, active = watched) {
+            CatalogueButton(
+                watchLabel,
+                if (seasonMenu) Modifier.initialFocus() else Modifier,
+                icon = Glyph.Seen,
+                iconOnly = !menu,
+                active = watched,
+            ) {
                 mark()
             }
-        if (item.str("remote") != "true" && item.str("kind") != "collection") {
+        if (!seasonMenu && item.str("remote") != "true" && item.str("kind") != "collection") {
             val target = if (isFile) item.int("item_id") else id
             if (target != null)
                 IssueButton(

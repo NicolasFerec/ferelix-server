@@ -84,6 +84,8 @@
     <string name="watchlist">Watchlist</string>
     <string name="save_title">Add to my Watchlist</string>
     <string name="remove_title">Remove from my Watchlist</string>
+    <string name="season_seen">Mark entire season as watched</string>
+    <string name="season_unseen">Mark entire season as unwatched</string>
     <string name="mark_seen">Mark as watched</string>
     <string name="mark_unseen">Mark as unwatched</string>
     <plurals name="confirm_change">

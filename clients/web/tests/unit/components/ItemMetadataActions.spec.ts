@@ -89,11 +89,11 @@ it.each([
     view.unmount();
 });
 
-it("offers only a new association after a deliberate unmatch", async () => {
+it("keeps local analysis available after a deliberate unmatch", async () => {
     const view = open("movie");
     await view.setProps({ item: { id: 1, kind: "movie", provider_ids: {}, association_detached: true } as never });
     await view.get('[aria-label="metadata.actions"]').trigger("click");
-    expect(view.get(".fixed").text()).toBe("metadata.associate");
+    expect(view.findAll(".fixed button").map((b) => b.text())).toEqual(["items.analyzeMovie", "metadata.associate"]);
     view.unmount();
 });
 
@@ -104,10 +104,11 @@ it.each(["movie", "series", "collection"] as const)("confirms detaching a %s fro
         const actions = view.findAll(".fixed button");
         expect(actions.map((action) => action.text())).toEqual([
             "metadata.refresh",
+            ...(kind === "collection" ? [] : [kind === "movie" ? "items.analyzeMovie" : "items.analyzeSeries"]),
             "metadata.correctAssociation",
             "metadata.detach",
         ]);
-        await actions[2].trigger("click");
+        await actions[actions.length - 1].trigger("click");
         await flushPromises();
     }
     await showDialog();
@@ -127,7 +128,7 @@ it("does not detach a newer association if the revision changed", async () => {
     vi.mocked(metadata.detach).mockRejectedValue({ status: 409 });
     const view = open("movie");
     await view.get('[aria-label="metadata.actions"]').trigger("click");
-    await view.findAll(".fixed button")[2].trigger("click");
+    await view.get(".fixed button:last-child").trigger("click");
     await flushPromises();
     await view.get('[role="dialog"] .button-primary').trigger("click");
     await flushPromises();

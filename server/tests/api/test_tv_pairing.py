@@ -21,6 +21,7 @@ async def test_tv_pairing(client, admin_auth_headers, monkeypatch):
     refreshed = (await client.post("/api/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]})).json()
     tv = {"Authorization": "Bearer " + refreshed["access_token"]}
     profile = (await client.get("/api/v1/users/me", headers=admin_auth_headers)).json()
+    assert (await client.post("/api/v1/dashboard/segments/items/1", headers=tv)).status_code == 403
     identity = await client.get("/api/v1/users/me/identity", headers=tv)
     assert identity.status_code == 200
     assert identity.json() == {key: profile[key] for key in ("username", "profile_image_url")}

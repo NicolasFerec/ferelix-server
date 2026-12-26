@@ -46,7 +46,7 @@ watch(menuOpen,(open,_,onCleanup)=>{
   onCleanup(()=>{document.removeEventListener("pointerdown",closeMenu);window.removeEventListener("resize",closeMenu);window.removeEventListener("scroll",closeMenu,true);});
 });
 
-defineExpose({ dismissMenu, positionMenu, menuPosition });
+defineExpose({ toggleMenu, dismissMenu, positionMenu, menuPosition });
 </script>
 
 <template>

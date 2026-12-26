@@ -349,6 +349,7 @@ fun Detail(
     var audio by rememberSaveable { mutableIntStateOf(-2) }
     var sub by rememberSaveable { mutableIntStateOf(-2) }
     var season by rememberSaveable { mutableStateOf(initialSeason) }
+    var seasonMenu by remember(id) { mutableStateOf<Obj?>(null) }
     var seasons by remember { mutableStateOf(listOf<Obj>()) }
     var seasonLimit by rememberSaveable { mutableIntStateOf(48) }
     var related by remember { mutableStateOf(listOf<Obj>()) }
@@ -473,6 +474,31 @@ fun Detail(
         }
     }
     val seriesPoster = d.detailSeriesPoster()
+    seasonMenu?.let { target ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { seasonMenu = null }) {
+            Column(
+                Modifier.remoteConfirm().width(330.dp).background(Panel, Corners)
+                    .verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(target.title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                DetailActions(
+                    api,
+                    target,
+                    false,
+                    0L,
+                    false,
+                    null,
+                    {},
+                    menu = true,
+                    seasonMenu = true,
+                ) {
+                    seasonMenu = null
+                    retry++
+                }
+            }
+        }
+    }
     val selectedSeason = d.seasonFor(seasons, season, continuation?.obj("item"))
     val start: ((Long) -> Unit)? = playback?.let { choice ->
         { at ->
@@ -584,11 +610,13 @@ fun Detail(
                                     listOf(id to api.context.getString(R.string.direct_episodes))
                                 else emptyList()
                         items(tabs) { (value, label) ->
+                            val target = seasons.firstOrNull { it.int("id") == value && it.str("remote") != "true" }
                             CatalogueButton(
                                 label,
                                 Modifier,
                                 tab = true,
                                 active = selectedSeason == value,
+                                onLongClick = target?.let { { seasonMenu = it } },
                             ) {
                                 if (selectedSeason != value) {
                                     season = value

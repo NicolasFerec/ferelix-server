@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import IssueDialog from "./IssueDialog.vue";
+import SegmentAction from "./SegmentAction.vue";
 
 const reporting=ref(false);
 
@@ -13,11 +14,11 @@ import MetadataActionList, { type MetadataActionItem } from "./MetadataActionLis
 import PosterMenu, { posterAction } from "./PosterMenu.vue";
 import WatchlistButton from "./WatchlistButton.vue";
 
-const props=defineProps<{itemId:number;kind:ItemCard["kind"];watched:boolean;stateRevision:number;direct?:boolean;poster?:string|null;durationSeconds?:number|null}>();
+const props=defineProps<{seasonLabel?:string;itemId:number;kind:ItemCard["kind"];watched:boolean;stateRevision:number;direct?:boolean;poster?:string|null;durationSeconds?:number|null}>();
 const emit=defineEmits<{changed:[]}>();
 const {t}=useI18n();
 const { isAdmin } = useUser();
-const canEdit = computed(() => isAdmin.value && !props.direct);
+const canEdit = computed(() => isAdmin.value && !props.direct && !props.seasonLabel);
 const editor = ref<"edit" | "associate" | null>(null);
 type MenuItem = MetadataActionItem & Pick<ItemDetail, "in_watchlist" | "playable_file_id" | "followed_tmdb_id" | "metadata_locale">;
 const actionItem = shallowRef<MenuItem>();
@@ -49,6 +50,7 @@ function savedMetadata() {
   emit("changed");
 }
 const menuOpen = ref(false);
+defineExpose({ openMenu() { if (!menuOpen.value) void posterMenu.value?.toggleMenu(); } });
 const currentWatched=ref(props.watched);
 const watchLabel = computed(() => t(currentWatched.value ? "items.markUnwatched" : "items.markWatched"));
 const revision=ref(props.stateRevision);
@@ -129,10 +131,11 @@ async function confirmBulk() {
       :duration-seconds="durationSeconds" :association="editor === 'associate'"
       @associate="editor='associate'" @close="editor=null" @saved="savedMetadata" @associated="savedMetadata" />
     <IssueDialog v-if="reporting" :item-id="itemId" :file-id="actionItem?.playable_file_id" @close="reporting=false" />
-    <PosterMenu v-if="!direct" ref="posterMenu" v-model="menuOpen"
-      :label="$t(canEdit ? 'metadata.actions' : 'items.watchActions')" :title="canEdit ? $t('metadata.actions') : watchLabel"
+    <PosterMenu v-if="!direct" ref="posterMenu" v-model="menuOpen" :inline="!!seasonLabel"
+      :label="seasonLabel ? $t('items.seasonActions',{name:seasonLabel}) : $t(canEdit ? 'metadata.actions' : 'items.watchActions')" :title="canEdit ? $t('metadata.actions') : watchLabel"
       :disabled="metadataPending" :busy="pending || metadataPending" :keep-mounted="canEdit && !!actionItem">
-        <button v-if="menuOpen" type="button" :disabled="pending" class="watch-state-action block w-full px-3 py-3 text-left text-sm hover:bg-white/5 disabled:opacity-50" @click="setWatched(!currentWatched)">{{ $t(currentWatched ? 'items.markUnwatched' : 'items.markWatched') }}</button>
+        <button v-if="menuOpen" type="button" :disabled="pending" class="watch-state-action block w-full px-3 py-3 text-left text-sm hover:bg-white/5 disabled:opacity-50" @click="setWatched(!currentWatched)">{{ seasonLabel ? $t(currentWatched ? 'items.seasonUnwatched' : 'items.seasonWatched') : watchLabel }}</button>
+        <SegmentAction v-if="menuOpen && seasonLabel && isAdmin" :item-id="itemId" @dismiss="dismissMenu" />
         <button type="button" v-if="menuOpen && actionItem?.playable_file_id && (kind==='episode' || kind==='movie')" class="block w-full px-3 py-3 text-left text-sm hover:bg-white/5" @click="dismissMenu(); reporting=true">{{ $t("community.report") }}</button>
         <WatchlistButton v-if="menuOpen && actionItem && (actionItem.playable_file_id || followTarget)" menu
           :media-id="actionItem.playable_file_id" :target="followTarget" :language="actionItem.metadata_locale"

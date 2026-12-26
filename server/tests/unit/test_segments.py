@@ -357,6 +357,15 @@ async def test_worker_updates_earlier_episodes_and_ignores_stale_work(
             assert (hits[0].start_ms, hits[0].end_ms) == (24000, 80000)
             assert not hits[0].automatic
     assert not queue.active
+
+    monkeypatch.setattr(engine, "analyze", AsyncMock(side_effect=RuntimeError("Decode failed")))
+    await queue.enqueue_item(db, series, cfg)
+    await db.commit()
+    async with queue.async_session_maker() as session:
+        [(job, source)] = await queue.next_jobs(session, cfg)
+    assert await queue.process(job, source, cfg, settings.generation) == "Decode failed"
+    for file in files:
+        assert len(await queue.read_segments(db, file)) == int(with_chapter)
     cfg.credits = True
     await queue.discover(db, settings, cfg)
     [(ending, _)] = await queue.next_jobs(db, cfg)
@@ -1276,3 +1285,81 @@ async def test_pausing_intro_preserves_inflight_credits_and_releases_budget(monk
     queue.notify("intro")
     assert await asyncio.wait_for(task, 2) == {"credits": "credits result"}
     assert queue.video_budget.active == 0
+
+
+async def test_manual_analysis_is_scoped_during_pause(
+    client, db_session, test_library, admin_auth_headers, auth_headers
+):
+    db = db_session
+    test_library.library_type = "tv_show"
+    cfg = AnalysisConfig(paused=True)
+    series = MediaItem(kind="series", metadata_library_id=test_library.id)
+    movie = MediaItem(kind="movie", metadata_library_id=test_library.id)
+    db.add_all([series, movie, DetectionSettings(id=1, activated=time(), config=cfg.model_dump())])
+    await db.flush()
+    seasons = []
+    files = []
+    for n in range(3):
+        target = movie
+        if n:
+            season = MediaItem(
+                kind="season",
+                parent_id=series.id,
+                series_id=series.id,
+                season_number=n,
+                metadata_library_id=test_library.id,
+            )
+            seasons.append(season)
+            db.add(season)
+            await db.flush()
+            target = MediaItem(
+                kind="episode",
+                parent_id=season.id,
+                series_id=series.id,
+                season_number=n,
+                episode_number=1,
+                metadata_library_id=test_library.id,
+            )
+            db.add(target)
+        file = MediaFile(
+            file_name=str(n), file_path=f"{test_library.path}/{n}.mkv", file_size=10, file_extension="mkv", duration=180
+        )
+        files.append(file)
+        db.add(file)
+        await db.flush()
+        db.add(MediaItemFile(item_id=target.id, media_file_id=file.id))
+    await db.commit()
+    url = "/api/v1/dashboard/segments"
+
+    async def request(item):
+        response = await client.post(f"{url}/items/{item.id}", headers=admin_auth_headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert (await client.post(f"{url}/items/{series.id}", headers=auth_headers)).status_code == 403
+    assert await request(seasons[0]) == {"intro": 1, "credits": 1}
+    assert not await db.get(Analysis, (files[2].id, "intro"))
+    [(job, _)] = await queue.next_jobs(db, cfg)
+    assert job.file_id == files[1].id and job.kind == "intro"
+    job.state = "done"
+    job.segments = [{"kind": "intro", "start_ms": 0, "end_ms": 35000}]
+    await db.commit()
+    assert await request(series) == {"intro": 2, "credits": 2}
+    await db.refresh(job)
+    assert job.state == "pending" and len(await queue.read_segments(db, files[1])) == 1
+    assert await request(movie) == {"credits": 1, "intro": 0}
+    assert not await db.get(Analysis, (files[0].id, "intro"))
+    status = (await client.get(url, headers=admin_auth_headers)).json()
+    assert status["config"]["paused"]
+    assert status["tasks"]["intro"]["manual_pending"] == 2
+    assert status["tasks"]["credits"]["manual_pending"] == 3
+    await client.post(url + "/pause", headers=admin_auth_headers)
+    assert not await queue.next_jobs(db, cfg)
+    [cached] = await queue.read_segments(db, files[1])
+    assert (cached.start_ms, cached.end_ms) == (0, 35000)
+    test_library.detect_intros = False
+    await db.commit()
+    assert await request(seasons[1]) == {"intro": 0, "credits": 1}
+    test_library.detect_credits = False
+    await db.commit()
+    assert (await client.post(f"{url}/items/{seasons[1].id}", headers=admin_auth_headers)).status_code == 409

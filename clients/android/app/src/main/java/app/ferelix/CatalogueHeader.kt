@@ -32,6 +32,7 @@ fun CatalogueButton(
     active: Boolean = false,
     primary: Boolean = false,
     tab: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -68,7 +69,8 @@ fun CatalogueButton(
                 if (iconOnly) contentDescription = label
                 if (tab) selected = active
             }
-            .clickable(
+            .combinedClickable(
+                onLongClick = onLongClick,
                 interactionSource = interaction,
                 indication = null,
                 role = if (tab) Role.Tab else Role.Button,

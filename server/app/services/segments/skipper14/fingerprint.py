@@ -121,6 +121,15 @@ def cap(limits, t):
 
 
 def compare(lhs, rhs, credits=False, left_limits=(), right_limits=(), shorts=None):
+    match = compare_aligned(lhs, rhs, credits, left_limits, right_limits, shorts)
+    if not match:
+        return None
+    a, b, c, d = match
+    return (0 if a <= 5 else a, b, 0 if c <= 5 else c, d)
+
+
+def compare_aligned(lhs, rhs, credits=False, left_limits=(), right_limits=(), shorts=None):
+    """Keep the original coordinates for callers validating aligned fingerprint words."""
     maximum = min(len(lhs.points), len(rhs.points)) * STEP - 1 if credits else 120
     # HashSet enumerates unique shifts in insertion order. Ties keep the first.
     shifts = {}
@@ -153,7 +162,7 @@ def compare(lhs, rhs, credits=False, left_limits=(), right_limits=(), shorts=Non
                     a, b, c, d = u, v, s, t
                     remaining.remove((x, y, z, w))
                     joined = True
-    return (0 if a <= 5 else a, b, 0 if c <= 5 else c, d)
+    return a, b, c, d
 
 
 def candidates(files, prints, credits, limits, episodes):

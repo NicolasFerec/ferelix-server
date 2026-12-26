@@ -89,7 +89,7 @@ def recover(episodes, result, verifier, keys):
     cache = verifier.cache
 
     def pictures(e, p):
-        frames, source = sample(cache, keys[e["episode"]], e["path"], windows(p))
+        frames, source = sample(cache, keys[e["episode"]], e["path"], windows(p), e.get("cuda_decode", True))
         verifier.stats[source] = verifier.stats.get(source, 0) + 1
         return frames
 
@@ -116,7 +116,7 @@ def recover(episodes, result, verifier, keys):
         if not p:
             continue
         origin = [max(0, int(v) - 7) for v in p]
-        for cuda in hardware_modes():
+        for cuda in hardware_modes(e.get("cuda_decode", True)):
             try:
                 frames = extract(e["path"], origin, cuda, count=14 * FPS)
                 tag = "gpu" if cuda else "cpu"

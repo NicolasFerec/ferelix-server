@@ -17,6 +17,7 @@ from .edges import fade_end, fade_start, prefix_matches, prelude, refine_edges, 
 from .hybrid import detect, load_model, read, spectrum
 from .motif import Motif, build, consensus
 from .network import Predictor
+from .recovery import Recovery, common_theme, recovery_limit
 from .recurring import recurring
 from .sparse import scan, vote
 from .variants import recover
@@ -80,7 +81,7 @@ def learn(spec, markers, short, locked):
     ], motif
 
 
-def late_opening(ep, motif, spec):
+def late_opening(ep, motif, spec, *, buffered=None):
     # Only a long, confirmed template justifies reading beyond ten minutes.
     used = len(spec) // 2
     stop = min(1200, int(ep["duration"] / 3))
@@ -90,7 +91,10 @@ def late_opening(ep, motif, spec):
     start = max(0, used - (width + 7) // 8 - 2)
     # Stop reading once a complete, unambiguous theme is found.
     mid = min(stop, used + 300)
-    extra = spectrum(read((ep["path"], used, mid)))
+    samples = read((ep["path"], used, mid))
+    if buffered is not None:
+        buffered.append(samples[: (recovery_limit(ep) - used) * 8000])
+    extra = spectrum(samples)
     raw = np.concatenate((spec[start * 2 :], extra))
     seq = detail(raw)
     hit = prelude(raw, motif.locate(seq, allow_edits=False), motif.prelude)
@@ -150,7 +154,7 @@ def rescue_template(group, spec, marks, limits, locked):
     return None
 
 
-def search(ep, motif):
+def search(ep, motif, recovery):
     limit = min(600, int(ep["duration"] / 4))
     a, b = motif.window(limit)
 
@@ -164,13 +168,19 @@ def search(ep, motif):
     p = prelude(spec, motif.locate(detail(spec)), motif.prelude)
     if p:
         return [v + a for v in p], b - a
-    if a == 0 and b == limit:
-        return late_opening(ep, motif, spec)
-    # Retain the already decoded region on a late / early opening.
-    chunks = ([block(0, a)] if a else []) + [audio] + ([block(b, limit)] if b < limit else [])
-    spec = spectrum(np.concatenate(chunks))
-    p = prelude(spec, motif.locate(detail(spec)), motif.prelude)
-    return (p, limit) if p else late_opening(ep, motif, spec)
+    if a or b < limit:
+        # Retain the already decoded region on a late / early opening.
+        chunks = ([block(0, a)] if a else []) + [audio] + ([block(b, limit)] if b < limit else [])
+        audio = np.concatenate(chunks)
+        spec = spectrum(audio)
+        p = prelude(spec, motif.locate(detail(spec)), motif.prelude)
+        if p:
+            return p, limit
+    buffered = [audio]
+    hit, scanned = late_opening(ep, motif, spec, buffered=buffered)
+    if not hit and len(recovery.audio) < 3:
+        recovery.audio[ep["episode"]] = audio if len(buffered) == 1 else np.concatenate(buffered)
+    return hit, scanned
 
 
 async def named(ep):
@@ -210,7 +220,7 @@ class Detector:
         self.base = load_model(predictor, Path(__file__).with_name("hybrid.npz"))
         self.short = load_model(predictor, Path(__file__).with_name("short.npz"))
         self.revision = hashlib.sha256(
-            b"season-v7"
+            b"season-v8"
             + Path(__file__).with_name("hybrid.npz").read_bytes()
             + Path(__file__).with_name("short.npz").read_bytes()
         ).hexdigest()
@@ -222,15 +232,12 @@ class Detector:
         if marker_path.exists():
             markers, has_motif, locked = json.loads(marker_path.read_text())
             self.explicit.update(x["episode"] for x, v in zip(group, locked, strict=True) if v)
-            if not has_motif:
-                return markers, None, [0] * 4
-            if template_path.exists():
-                motif = Motif.load(template_path, key)
-                if motif is not None:
-                    return markers, motif, [0] * 4
-        spec = []
-        locked = []
-        markers, limits = await detect(group, self.base, capture=spec, chapter_mask=locked)
+            theme = Motif.load(template_path, key) if template_path.exists() else None
+            if theme:
+                self.recovery.themes.append(theme)
+            if not has_motif or theme:
+                return markers, theme if has_motif else None, [0] * 4
+        markers, limits, locked, spec, pcm = await detect(group, self.base)
         markers, motif = learn(spec, markers, self.short, locked)
         if not motif:
             motif = rescue_template(group, spec, markers, limits, locked)
@@ -247,8 +254,10 @@ class Detector:
                 if not p and len(a) >= 1200 and len(self.unmatched) < 4:
                     self.unmatched[e["episode"]] = a
         extend_ident(group, markers, locked, spec, limits)
-        if motif:
-            motif.save(template_path, key)
+        self.recovery.remember(group, markers, pcm)
+        if theme := motif or common_theme(spec, markers):
+            theme.save(template_path, key)
+            self.recovery.themes.append(theme)
         self.explicit.update(x["episode"] for x, v in zip(group, locked, strict=True) if v)
         save_json(marker_path, [markers, motif is not None, locked])
         return markers, motif, limits
@@ -260,13 +269,14 @@ class Detector:
         target = self.cache / (cache_key([item], self.revision + digest.hexdigest()) + ".hit")
         if target.exists():
             return json.loads(target.read_text()), 0
-        marker, n = search(item, motif)
+        marker, n = search(item, motif, self.recovery)
         save_json(target, marker)
         return marker, n
 
     async def season(self, episodes):
         self.explicit = set()
         self.unmatched = {}
+        self.recovery = Recovery()
         if len({x["season"] for x in episodes}) != 1 or not episodes[0]["season"]:
             raise ValueError("expected one season")
         if len({x["episode"] for x in episodes}) != len(episodes):
@@ -298,6 +308,7 @@ class Detector:
                     ):
                         verifier.queue(e, p, cache_key([e], self.revision))
             result = verifier.finish(result)
+            self.recovery.rescue(episodes, result)
             if any(not v[0] for v in result.values()):
                 recover(
                     episodes,

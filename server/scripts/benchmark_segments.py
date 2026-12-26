@@ -113,7 +113,7 @@ async def native_rows(entries, device):
         episodes = {i: entries[i].get("episode", i) for i in indices}
         if season:
             start = perf_counter()
-            openings = await engine.analyze(files, "intro", season, None, episodes)
+            openings = await engine.analyze(files, "intro", season, device, episodes)
             per_episode = (perf_counter() - start) / len(files)
         start = perf_counter()
         endings = await engine.analyze(files, "credits", season, device, episodes)

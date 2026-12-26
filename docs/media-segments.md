@@ -17,7 +17,9 @@ Le bouton est le choix par défaut. Dans les paramètres du profil, chaque perso
 
 ## Détection locale
 
-Les introductions sont comparées par saison avec les chapitres et les empreintes acoustiques Chromaprint. Vérifier la présence de `fp_format` dans `ffmpeg -h muxer=chromaprint`. Le moteur Python de `skipper14/` est adapté d’[Intro Skipper 721697a](https://github.com/intro-skipper/intro-skipper/tree/721697ae88f961200e5afee31204c35296957102). Sa licence GPLv3 figure dans `skipper14/COPYING`. Il ne nécessite ni Jellyfin ni .NET.
+Pour les saisons comportant au moins quatre épisodes distincts, la V7 utilise deux petits modèles locaux (`hybrid.npz` et `short.npz`). Elle examine les chapitres et compare les spectres audio de quatre épisodes, en évitant si possible le premier épisode. Elle vérifie les propositions par alignement sonore et utilise Chromaprint en cas de doute. Une signature commune permet de limiter la recherche sur les autres épisodes. Le moteur compare aussi les images aux limites de l’introduction et recherche les variantes de montage. Les données intermédiaires sont temporaires et isolées par travail.
+
+Le moteur classique reste disponible pour les saisons incomplètes, les numéros en double, les durées inférieures à une minute et les échecs techniques. Une analyse V7 sans introduction confirmée reste sans marqueur. Vérifier la présence de `fp_format` dans `ffmpeg -h muxer=chromaprint`. Le moteur Python de `skipper14/` est adapté d’[Intro Skipper 721697a](https://github.com/intro-skipper/intro-skipper/tree/721697ae88f961200e5afee31204c35296957102). Sa licence GPLv3 figure dans `skipper14/COPYING`. Il ne nécessite ni Jellyfin ni .NET.
 
 Les fins sont analysées fichier par fichier dans un processus à priorité réduite lorsque le système le permet. Le modèle embarqué `credits/illustrated.json` combine des indices visuels et sonores. Sans piste audio exploitable, le modèle visuel peut travailler seul. Le moteur examine au maximum les 780 dernières secondes d’un film ou les 290 dernières d’un épisode pour sa première passe. Les chapitres peuvent réduire cette fenêtre. Pour les films, le mode rapide affine les génériques illustrés avec les images de référence. Plusieurs plages peuvent laisser une scène intermédiaire visible. Certaines illustrations peuvent manquer et des scènes peuvent être confondues avec le générique. Conserver le mode bouton si une vérification avant le saut est souhaitée.
 
@@ -25,7 +27,11 @@ FFmpeg et ffprobe doivent être accessibles ensemble. Le serveur lit `FERELIX_FF
 
 En mode automatique, le serveur tente l’inférence Vulkan sur GPU compatible avec wgpu sous Linux et Windows x86-64. NVIDIA peut également accélérer le décodage et la réduction des images via CUDA. L’extraction des caractéristiques utilise le CPU. Le conteneur doit avoir accès aux pilotes et périphériques correspondants, y compris les bibliothèques graphiques NVIDIA pour Vulkan. Le mode CPU évite les deux accélérations. Le périphérique affiché est celui réservé pour la tâche. Un repli CPU reste possible.
 
-Les deux caches passent à la version 22. Les introductions sont recalculées pour éliminer les faux positifs dus aux silences et aux sons répétitifs. Le mode rapide est le seul mode de production. Les mesures sur le prototype ne comprennent pas nécessairement le coût de lancement du processus par fichier.
+Pour les introductions, le calcul utilise NumPy sur CPU par défaut. Quand le serveur réserve une carte NVIDIA, FFmpeg peut décoder les extraits de vérification via CUDA. Si CuPy et ses bibliothèques CUDA sont également disponibles dans l’environnement Python du serveur, ils accélèrent les calculs matriciels et les deux modèles. L’image standard ne fournit pas CuPy. Le mode CPU désactive ces deux accélérations.
+
+Vulkan concerne uniquement les modèles des génériques de fin. Sur Linux sans GLX, le processus des génériques peut charger le pilote Vulkan NVIDIA via EGL. Il utilise une copie temporaire du manifeste et respecte les variables de sélection de pilote déjà définies.
+
+Le cache des introductions passe à la version 23. Le serveur remet les introductions activées en file selon les règles de planification. Le cache des génériques de fin reste en version 22.
 
 ## Mesure reproductible
 
